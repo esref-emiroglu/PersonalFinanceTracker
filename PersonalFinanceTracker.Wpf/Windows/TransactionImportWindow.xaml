@@ -1,0 +1,161 @@
+<Window x:Class="PersonalFinanceTracker.Wpf.TransactionImportWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="CSV Ekstre İçe Aktar" Width="1140" Height="730" MinWidth="900" MinHeight="560"
+        WindowStartupLocation="CenterOwner" Background="{DynamicResource Theme.Background}"
+        Foreground="{DynamicResource Theme.Text}" FontFamily="Segoe UI Variable Display, Segoe UI" Language="tr-TR">
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="42" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
+    </WindowChrome.WindowChrome>
+    <Window.Resources>
+        <Style x:Key="FormLabel" TargetType="TextBlock" BasedOn="{StaticResource Fintech.FormLabel}"/>
+        <Style x:Key="RightCellText" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Theme.TextPrimary}"/>
+            <Setter Property="HorizontalAlignment" Value="Right"/>
+            <Setter Property="TextAlignment" Value="Right"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="22">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <DockPanel Grid.Row="0" Margin="0,0,0,14">
+            <Button DockPanel.Dock="Right" Width="30" Height="28" Style="{StaticResource Fintech.IconButton}" WindowChrome.IsHitTestVisibleInChrome="True" VerticalAlignment="Top" Margin="8,0,0,0" Click="Cancel_Click" ToolTip="Kapat">
+                <Viewbox Width="12" Height="12"><Canvas Width="24" Height="24"><Path Data="{StaticResource Icon.Close}" Stroke="{DynamicResource Theme.TextSecondary}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Canvas></Viewbox>
+            </Button>
+            <StackPanel>
+                <TextBlock Text="Akıllı Banka Ekstresi (CSV) İçe Aktar" Style="{StaticResource Fintech.PageTitle}"/>
+                <TextBlock Text="Sütunları (Tutar veya ayrı Borç/Alacak) eşleştirin, otomatik kategori kurallarını uygulayın ve mükerrer kayıtları önleyin" Foreground="{DynamicResource Theme.TextSecondary}" FontSize="12" Margin="0,4,0,0"/>
+            </StackPanel>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <Border Background="{DynamicResource Theme.InnerPanelBg}" BorderBrush="{DynamicResource Theme.InnerPanelBorder}" BorderThickness="1" CornerRadius="6" Padding="10,6" Margin="0,0,10,0" VerticalAlignment="Center">
+                    <TextBlock x:Name="DetectedFormatText" Text="Sayı biçimi: Otomatik" Foreground="{DynamicResource Theme.TextSecondary}" FontSize="11" FontWeight="SemiBold"/>
+                </Border>
+                <Button x:Name="SelectFileButton" Content="CSV Dosyası Seç..." Style="{StaticResource Fintech.PrimaryButton}" Click="SelectFile_Click"/>
+            </StackPanel>
+        </DockPanel>
+
+        <!-- File, Account & Column Mapping Toolbar -->
+        <Border Grid.Row="1" Style="{StaticResource Fintech.Card}" Padding="16" Margin="0,0,0,10">
+            <StackPanel>
+                <Grid Margin="0,0,0,12">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="280"/></Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="SEÇİLEN DOSYA" Style="{StaticResource FormLabel}"/>
+                        <TextBlock x:Name="FilePathText" Text="Henüz dosya seçilmedi" Foreground="{DynamicResource Theme.TextPrimary}" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="BAĞLANACAK TRY HESABI (İSTEĞE BAĞLI)" Style="{StaticResource FormLabel}"/>
+                        <ComboBox x:Name="AccountBox" Style="{StaticResource Fintech.ComboBox}" Height="38"/>
+                    </StackPanel>
+                </Grid>
+
+                <UniformGrid Columns="4" Rows="2">
+                    <StackPanel Margin="0,0,8,8">
+                        <TextBlock Text="TARİH SÜTUNU" Style="{StaticResource FormLabel}"/>
+                        <ComboBox x:Name="DateColumnBox" Style="{StaticResource Fintech.ComboBox}" Height="36" SelectionChanged="Mapping_Changed"/>
+                    </StackPanel>
+                    <StackPanel Margin="0,0,8,8">
+                        <TextBlock Text="AÇIKLAMA SÜTUNU" Style="{StaticResource FormLabel}"/>
+                        <ComboBox x:Name="DescriptionColumnBox" Style="{StaticResource Fintech.ComboBox}" Height="36" SelectionChanged="Mapping_Changed"/>
+                    </StackPanel>
+                    <StackPanel Margin="0,0,8,8">
+                        <TextBlock Text="TUTAR SÜTUNU" Style="{StaticResource FormLabel}"/>
+                        <ComboBox x:Name="AmountColumnBox" Style="{StaticResource Fintech.ComboBox}" Height="36" SelectionChanged="Mapping_Changed"/>
+                    </StackPanel>
+                    <StackPanel Margin="0,0,0,8">
+                        <TextBlock Text="TÜR SÜTUNU (OPSİYONEL)" Style="{StaticResource FormLabel}"/>
+                        <ComboBox x:Name="TypeColumnBox" Style="{StaticResource Fintech.ComboBox}" Height="36" SelectionChanged="Mapping_Changed"/>
+                    </StackPanel>
+                    <StackPanel Margin="0,0,8,0">
+                        <TextBlock Text="BORÇ / GİDER SÜTUNU (OPSİYONEL)" Style="{StaticResource FormLabel}"/>
+                        <ComboBox x:Name="DebitColumnBox" Style="{StaticResource Fintech.ComboBox}" Height="36" SelectionChanged="Mapping_Changed"/>
+                    </StackPanel>
+                    <StackPanel Margin="0,0,8,0">
+                        <TextBlock Text="ALACAK / GELİR SÜTUNU (OPSİYONEL)" Style="{StaticResource FormLabel}"/>
+                        <ComboBox x:Name="CreditColumnBox" Style="{StaticResource Fintech.ComboBox}" Height="36" SelectionChanged="Mapping_Changed"/>
+                    </StackPanel>
+                    <StackPanel Margin="0,0,8,0">
+                        <TextBlock Text="KATEGORİ SÜTUNU (OPSİYONEL)" Style="{StaticResource FormLabel}"/>
+                        <ComboBox x:Name="CategoryColumnBox" Style="{StaticResource Fintech.ComboBox}" Height="36" SelectionChanged="Mapping_Changed"/>
+                    </StackPanel>
+                    <StackPanel>
+                        <TextBlock Text="PARA BİRİMİ SÜTUNU (OPSİYONEL)" Style="{StaticResource FormLabel}"/>
+                        <ComboBox x:Name="CurrencyColumnBox" Style="{StaticResource Fintech.ComboBox}" Height="36" SelectionChanged="Mapping_Changed"/>
+                    </StackPanel>
+                </UniformGrid>
+            </StackPanel>
+        </Border>
+
+        <!-- Quick Auto-Categorization Rule Builder -->
+        <Border Grid.Row="2" Style="{StaticResource Fintech.Card}" Padding="14,11" Margin="0,0,0,10">
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="220"/><ColumnDefinition Width="200"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <TextBlock Text="OTOMATİK KATEGORİ KURALI:" Foreground="{DynamicResource Theme.AccentHover}" FontSize="10.5" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                <Grid Grid.Column="1" Margin="0,0,10,0">
+                    <TextBox x:Name="RuleKeywordBox" Style="{StaticResource Fintech.TextBox}" MinHeight="36" Height="36" FontSize="12.5"/>
+                    <TextBlock Text="Anahtar kelime (örn. Trendyol)" Margin="12,0" VerticalAlignment="Center" Foreground="{DynamicResource Theme.TextMuted}" FontSize="11.5" IsHitTestVisible="False">
+                        <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=RuleKeywordBox}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+                    </TextBlock>
+                </Grid>
+                <Grid Grid.Column="2" Margin="0,0,10,0">
+                    <TextBox x:Name="RuleCategoryBox" Style="{StaticResource Fintech.TextBox}" MinHeight="36" Height="36" FontSize="12.5"/>
+                    <TextBlock Text="Kategori (örn. Alışveriş)" Margin="12,0" VerticalAlignment="Center" Foreground="{DynamicResource Theme.TextMuted}" FontSize="11.5" IsHitTestVisible="False">
+                        <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=RuleCategoryBox}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+                    </TextBlock>
+                </Grid>
+                <Button x:Name="AddRuleButton" Grid.Column="3" Content="+ Kural Ekle" Style="{StaticResource Fintech.SecondaryButton}" MinHeight="36" Height="36" Padding="14,6" Click="AddRule_Click"/>
+                <TextBlock x:Name="RuleInfoText" Grid.Column="4" Text="" Foreground="{DynamicResource Theme.TextMuted}" FontSize="11" VerticalAlignment="Center" Margin="14,0,0,0" TextTrimming="CharacterEllipsis"/>
+            </Grid>
+        </Border>
+
+        <!-- Preview DataGrid -->
+        <Border Grid.Row="3" Style="{StaticResource Fintech.Card}" Padding="8">
+            <Grid>
+                <DataGrid x:Name="PreviewGrid" Style="{StaticResource Fintech.DataGrid}" AutoGenerateColumns="False" CanUserAddRows="False" CanUserResizeRows="False"
+                          HeadersVisibility="Column" GridLinesVisibility="None" BorderThickness="0" RowHeight="44" ColumnHeaderHeight="38"
+                          ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto">
+                    <DataGrid.Columns>
+                        <DataGridCheckBoxColumn Header="SEÇ" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" Width="56" MinWidth="52" HeaderStyle="{StaticResource Fintech.DataGridHeaderCenter}"/>
+                        <DataGridTextColumn Header="TARİH" Binding="{Binding DateDisplay}" Width="98" MinWidth="92" IsReadOnly="True"/>
+                        <DataGridTextColumn Header="TÜR" Binding="{Binding Type}" Width="74" MinWidth="68" IsReadOnly="True"/>
+                        <DataGridTextColumn Header="AÇIKLAMA" Binding="{Binding Description}" Width="*" MinWidth="220" IsReadOnly="True"/>
+                        <DataGridTextColumn Header="KATEGORİ" Binding="{Binding Category, UpdateSourceTrigger=PropertyChanged}" Width="140" MinWidth="115"/>
+                        <DataGridTextColumn Header="BİRİM" Binding="{Binding CurrencyCode}" Width="66" MinWidth="58" IsReadOnly="True" HeaderStyle="{StaticResource Fintech.DataGridHeaderCenter}"/>
+                        <DataGridTextColumn Header="TUTAR" Binding="{Binding AmountDisplay}" Width="125" MinWidth="110" IsReadOnly="True" HeaderStyle="{StaticResource Fintech.DataGridHeaderRight}" ElementStyle="{StaticResource RightCellText}"/>
+                        <DataGridTemplateColumn Header="DURUM" Width="138" MinWidth="120" IsReadOnly="True" HeaderStyle="{StaticResource Fintech.DataGridHeaderCenter}">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Border Background="{Binding StatusBackground}" CornerRadius="6" Padding="8,3" HorizontalAlignment="Center" ToolTip="{Binding Reason}">
+                                        <TextBlock Text="{Binding StatusLabel}" Foreground="{Binding StatusForeground}" FontSize="10.5" FontWeight="Bold"/>
+                                    </Border>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+                <TextBlock x:Name="EmptyStateText" Text="Başlamak için yukarıdan bir banka ekstresi (.csv) seçin." Foreground="{DynamicResource Theme.TextMuted}" FontSize="12.5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Grid>
+        </Border>
+
+        <!-- Footer -->
+        <Grid Grid.Row="4" Margin="2,12,2,0">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock x:Name="SummaryText" Text="0 hazır · 0 olası mükerrer · 0 hatalı" Foreground="{DynamicResource Theme.TextSecondary}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                <Button x:Name="ExcludeDuplicatesButton" Content="Mükerrerleri Hariç Tut" Style="{StaticResource Fintech.SecondaryButton}" Margin="0,0,10,0" IsEnabled="False" Click="ExcludeDuplicates_Click"/>
+                <Button Content="Vazgeç" Style="{StaticResource Fintech.SecondaryButton}" Margin="0,0,10,0" Click="Cancel_Click"/>
+                <Button x:Name="ImportButton" Content="Seçilileri İçe Aktar" Style="{StaticResource Fintech.PrimaryButton}" IsEnabled="False" Click="Import_Click"/>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Window>

@@ -1,0 +1,78 @@
+<Window x:Class="PersonalFinanceTracker.Wpf.AccountMovementEntryWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Hesap hareketi" Width="520" SizeToContent="Height" MinWidth="480" MaxWidth="560"
+        WindowStartupLocation="CenterOwner" ResizeMode="CanResize" Background="{DynamicResource Theme.Background}"
+        Foreground="{DynamicResource Theme.Text}" FontFamily="Segoe UI Variable Display, Segoe UI" Language="tr-TR" ShowInTaskbar="False">
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="42" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
+    </WindowChrome.WindowChrome>
+    <Border Style="{StaticResource Fintech.DialogCard}" CornerRadius="0">
+        <Grid>
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <StackPanel Grid.Row="0" Margin="0,0,0,20">
+                <TextBlock x:Name="Heading" Text="Yeni hareket" FontSize="24" FontWeight="Bold"/>
+                <TextBlock x:Name="Subheading" Text="Hesaplar arasında güvenli hareket kaydedin." Foreground="{DynamicResource Theme.Muted}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                <Border Background="{DynamicResource Theme.InfoSurface}" BorderBrush="{DynamicResource Theme.Border}" BorderThickness="1" CornerRadius="6" Padding="9,5" Margin="0,12,0,0" HorizontalAlignment="Left">
+                    <TextBlock x:Name="TypeLabel" Text="PARA TRANSFERİ" Foreground="{DynamicResource Theme.AccentHover}" FontWeight="Bold" FontSize="10.5"/>
+                </Border>
+            </StackPanel>
+            <StackPanel Grid.Row="1">
+                <TextBlock Text="KAYNAK HESAP" Foreground="{DynamicResource Theme.Muted}" FontSize="10" FontWeight="Bold" Margin="1,0,0,6"/>
+                <ComboBox x:Name="SourceBox" Style="{StaticResource Fintech.ComboBox}" DisplayMemberPath="Name" SelectedValuePath="Id" SelectionChanged="Account_SelectionChanged" Margin="0,0,0,12"/>
+                <TextBlock Text="HEDEF HESAP" Foreground="{DynamicResource Theme.Muted}" FontSize="10" FontWeight="Bold" Margin="1,0,0,6"/>
+                <ComboBox x:Name="TargetBox" Style="{StaticResource Fintech.ComboBox}" DisplayMemberPath="Name" SelectedValuePath="Id" SelectionChanged="Account_SelectionChanged" Margin="0,0,0,12"/>
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="TUTAR" Foreground="{DynamicResource Theme.Muted}" FontSize="10" FontWeight="Bold" Margin="1,0,0,6"/>
+                        <TextBox x:Name="AmountBox" Style="{StaticResource Fintech.TextBox}" Text="0,00" TextChanged="AmountBox_TextChanged"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="TARİH" Foreground="{DynamicResource Theme.Muted}" FontSize="10" FontWeight="Bold" Margin="1,0,0,6"/>
+                        <DatePicker x:Name="DateBox" Style="{StaticResource Fintech.DatePicker}"/>
+                    </StackPanel>
+                </Grid>
+                <TextBlock Text="AÇIKLAMA" Foreground="{DynamicResource Theme.Muted}" FontSize="10" FontWeight="Bold" Margin="1,12,0,6"/>
+                <TextBox x:Name="DescriptionBox" Style="{StaticResource Fintech.TextBox}" MaxLength="200"/>
+                <Border x:Name="FxTransferPanel" Background="{DynamicResource Theme.Card}" BorderBrush="{DynamicResource Theme.Border}" BorderThickness="1" CornerRadius="10" Padding="13" Margin="0,14,0,0" Visibility="Collapsed">
+                    <StackPanel>
+                        <TextBlock Text="ÇAPRAZ PARA BİRİMİ KUR DÖNÜŞÜMÜ" Foreground="{DynamicResource Theme.AccentPrimary}" FontSize="10" FontWeight="Bold" Margin="0,0,0,8"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock x:Name="ExchangeRateLabel" Text="UYGULANAN KUR" Foreground="{DynamicResource Theme.Muted}" FontSize="10" FontWeight="Bold" Margin="0,0,0,5"/>
+                                <TextBox x:Name="ExchangeRateBox" Style="{StaticResource Fintech.TextBox}" Text="1,0000" TextChanged="FxInput_TextChanged"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock x:Name="TargetAmountLabel" Text="HEDEF TUTAR" Foreground="{DynamicResource Theme.Muted}" FontSize="10" FontWeight="Bold" Margin="0,0,0,5"/>
+                                <TextBox x:Name="TargetAmountBox" Style="{StaticResource Fintech.TextBox}" Text="0,00" TextChanged="FxInput_TextChanged"/>
+                            </StackPanel>
+                        </Grid>
+                        <TextBlock x:Name="FxSummaryText" Text="" Foreground="{DynamicResource Theme.TextSecondary}" FontSize="11" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Border>
+                <Border x:Name="PaymentPreview" Background="{DynamicResource Theme.Card}" BorderBrush="{DynamicResource Theme.Border}" BorderThickness="1" CornerRadius="10" Padding="13" Margin="0,14,0,0" Visibility="Collapsed">
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="MEVCUT KART BORCU" Foreground="{DynamicResource Theme.Muted}" FontSize="10" FontWeight="Bold"/>
+                            <TextBlock x:Name="CurrentDebtText" Text="—" FontSize="15" FontWeight="SemiBold" Margin="0,4,0,8"/>
+                            <TextBlock Text="ÖDEME SONRASI BORÇ" Foreground="{DynamicResource Theme.Muted}" FontSize="10" FontWeight="Bold"/>
+                            <TextBlock x:Name="AfterDebtText" Text="—" Foreground="{DynamicResource Theme.Income}" FontSize="15" FontWeight="SemiBold" Margin="0,4,0,0"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <TextBlock Text="KULLANILABİLİR LİMİT" Foreground="{DynamicResource Theme.Muted}" FontSize="10" FontWeight="Bold" TextAlignment="Right"/>
+                            <TextBlock x:Name="AvailableLimitText" Text="—" FontSize="14" FontWeight="SemiBold" Margin="0,4,0,0" TextAlignment="Right"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+                <TextBlock x:Name="ErrorText" Foreground="{DynamicResource Theme.Expense}" TextWrapping="Wrap" Margin="0,10,0,0" Visibility="Collapsed"/>
+            </StackPanel>
+            <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
+                <Button Content="Vazgeç" Style="{StaticResource Fintech.Button}" Click="Cancel_Click"/>
+                <Button x:Name="SaveButton" Content="Hareketi Kaydet" Style="{StaticResource Fintech.PrimaryButton}" Margin="10,0,0,0" Click="Save_Click"/>
+            </StackPanel>
+        </Grid>
+    </Border>
+</Window>

@@ -1,0 +1,116 @@
+<Window x:Class="PersonalFinanceTracker.Wpf.CommandPaletteWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Hızlı Komut Paleti"
+        Width="700" MaxHeight="540" SizeToContent="Height"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        PreviewKeyDown="Window_PreviewKeyDown">
+    <Border Background="{DynamicResource Theme.DialogBg}" BorderBrush="{DynamicResource Theme.DialogBorder}" BorderThickness="1" CornerRadius="18" Margin="12">
+        <Border.Effect>
+            <DropShadowEffect Color="#020617" BlurRadius="28" ShadowDepth="8" Opacity="0.7"/>
+        </Border.Effect>
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- Search Header -->
+            <Border Grid.Row="0" Background="{DynamicResource Theme.SurfaceElevated}" BorderBrush="{DynamicResource Theme.BorderSubtle}" BorderThickness="0,0,0,1" CornerRadius="18,18,0,0" Padding="18,14">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Viewbox Width="18" Height="18" Margin="0,0,12,0" VerticalAlignment="Center">
+                        <Canvas Width="24" Height="24">
+                            <Path Data="{StaticResource Icon.Search}" Stroke="{DynamicResource Theme.AccentPrimary}" StrokeThickness="2.1" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                        </Canvas>
+                    </Viewbox>
+                    <Grid Grid.Column="1" VerticalAlignment="Center">
+                        <TextBox x:Name="SearchBox" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource Theme.TextPrimary}"
+                                 CaretBrush="{DynamicResource Theme.AccentPrimary}" FontSize="15" FontWeight="Medium"
+                                 TextChanged="SearchBox_TextChanged" AutomationProperties.Name="Global komut ve kayıt arama kutusu"/>
+                        <TextBlock x:Name="PlaceholderText" Text="Ekran, komut, işlem, hesap, yatırım veya hedef ara..."
+                                   Foreground="{DynamicResource Theme.TextMuted}" FontSize="14.5" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                    </Grid>
+                    <Border Grid.Column="2" Background="{DynamicResource Theme.PillBg}" BorderBrush="{DynamicResource Theme.PillBorder}" BorderThickness="1" CornerRadius="7" Padding="8,3" Margin="10,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="ESC" Foreground="{DynamicResource Theme.TextSecondary}" FontSize="10" FontWeight="Bold"/>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <!-- Results List -->
+            <Grid Grid.Row="1" MaxHeight="380" MinHeight="120">
+                <ListBox x:Name="ResultsList" Background="Transparent" BorderThickness="0" Padding="8"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         MouseDoubleClick="ResultsList_MouseDoubleClick"
+                         AutomationProperties.Name="Komut paleti arama sonuçları">
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                            <Setter Property="Padding" Value="12,9"/>
+                            <Setter Property="Margin" Value="0,2"/>
+                            <Setter Property="Background" Value="Transparent"/>
+                            <Setter Property="BorderThickness" Value="1"/>
+                            <Setter Property="BorderBrush" Value="Transparent"/>
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <Border x:Name="RowFrame" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="11" Padding="{TemplateBinding Padding}">
+                                            <ContentPresenter/>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="RowFrame" Property="Background" Value="{DynamicResource Theme.HoverSurface}"/>
+                                            </Trigger>
+                                            <Trigger Property="IsSelected" Value="True">
+                                                <Setter TargetName="RowFrame" Property="Background" Value="{DynamicResource Theme.SelectedSurface}"/>
+                                                <Setter TargetName="RowFrame" Property="BorderBrush" Value="{DynamicResource Theme.AccentPrimary}"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="78"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.Column="0" Background="{Binding BadgeBackground}" BorderBrush="{Binding BadgeBorder}" BorderThickness="1"
+                                        CornerRadius="7" Padding="6,3" HorizontalAlignment="Left" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Badge}" Foreground="{Binding BadgeForeground}" FontSize="9.5" FontWeight="Bold"/>
+                                </Border>
+                                <StackPanel Grid.Column="1" Margin="8,0,12,0" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Title}" Foreground="{DynamicResource Theme.TextPrimary}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Text="{Binding Subtitle}" Foreground="{DynamicResource Theme.TextSecondary}" FontSize="11" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"/>
+                                </StackPanel>
+                                <TextBlock Grid.Column="2" Text="{Binding DetailValue}" Foreground="{DynamicResource Theme.ElectricBlue}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <TextBlock x:Name="EmptyText" Text="Aramanızla eşleşen ekran, komut veya kayıt bulunamadı."
+                           Foreground="{DynamicResource Theme.TextMuted}" FontSize="12.5"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
+            </Grid>
+
+            <!-- Keyboard Hint Footer -->
+            <Border Grid.Row="2" Background="{DynamicResource Theme.FooterBg}" BorderBrush="{DynamicResource Theme.BorderSubtle}" BorderThickness="0,1,0,0" CornerRadius="0,0,18,18" Padding="18,10">
+                <Grid>
+                    <TextBlock Text="↑↓ Gezin · Enter Seç · Çift tıkla Aç · Esc Kapat" Foreground="{DynamicResource Theme.TextMuted}" FontSize="10.5"/>
+                    <TextBlock x:Name="CountHintText" HorizontalAlignment="Right" Foreground="{DynamicResource Theme.TextSecondary}" FontSize="10.5"/>
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

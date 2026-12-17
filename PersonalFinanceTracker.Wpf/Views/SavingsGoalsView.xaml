@@ -1,0 +1,159 @@
+<UserControl x:Class="PersonalFinanceTracker.Wpf.SavingsGoalsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="{DynamicResource Theme.Background}"
+             FontFamily="Segoe UI Variable Display, Segoe UI" UseLayoutRounding="True" SnapsToDevicePixels="True">
+    <UserControl.Resources>
+        <Style x:Key="GoalSummaryCard" TargetType="Border" BasedOn="{StaticResource Fintech.KpiCard}">
+            <Setter Property="Margin" Value="0,0,12,0" />
+        </Style>
+        <Style x:Key="GoalEditButton" TargetType="Button" BasedOn="{StaticResource Fintech.IconButton}">
+            <Setter Property="Width" Value="32" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="Foreground" Value="{DynamicResource Theme.AccentHover}" />
+            <Setter Property="Background" Value="#1D1B38" />
+            <Setter Property="ToolTip" Value="Hedefi düzenle" />
+        </Style>
+        <Style x:Key="GoalDeleteButton" TargetType="Button" BasedOn="{StaticResource Fintech.IconButton}">
+            <Setter Property="Width" Value="32" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="Foreground" Value="{DynamicResource Theme.Expense}" />
+            <Setter Property="Background" Value="{DynamicResource Theme.ExpenseSurface}" />
+            <Setter Property="ToolTip" Value="Hedefi sil" />
+        </Style>
+        <DataTemplate x:Key="SavingsGoalCardTemplate">
+            <Border Width="390" Margin="0,0,14,14" Style="{StaticResource Fintech.Card}" Padding="20">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,0,0">
+                            <Button Tag="{Binding}" Style="{StaticResource GoalEditButton}" Click="EditGoal_Click">
+                                <Viewbox Width="13" Height="13"><Canvas Width="24" Height="24"><Path Data="{StaticResource Icon.Edit}" Stroke="{DynamicResource Theme.AccentHover}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas></Viewbox>
+                            </Button>
+                            <Button Tag="{Binding}" Style="{StaticResource GoalDeleteButton}" Margin="6,0,0,0" Click="DeleteGoal_Click">
+                                <Viewbox Width="13" Height="13"><Canvas Width="24" Height="24"><Path Data="{StaticResource Icon.Delete}" Stroke="{DynamicResource Theme.Expense}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas></Viewbox>
+                            </Button>
+                        </StackPanel>
+                        <Border Width="36" Height="36" CornerRadius="6" Background="{DynamicResource Theme.InnerPanelBg}" BorderBrush="{DynamicResource Theme.InnerPanelBorder}" BorderThickness="1" Margin="0,0,12,0">
+                            <Viewbox Width="16" Height="16"><Canvas Width="24" Height="24"><Path Data="{StaticResource Icon.Goals}" Stroke="{DynamicResource Theme.TextSecondary}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Canvas></Viewbox>
+                        </Border>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Name}" Foreground="{DynamicResource Theme.TextPrimary}"
+                                       FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
+                            <TextBlock Text="{Binding StatusText}" Foreground="{Binding StatusBrush}"
+                                       FontSize="11" Margin="0,2,0,0" />
+                        </StackPanel>
+                    </DockPanel>
+
+                    <DockPanel Grid.Row="1" Margin="0,18,0,7">
+                        <TextBlock Text="HEDEF İLERLEMESİ" Foreground="{DynamicResource Theme.TextMuted}"
+                                   FontSize="9.5" FontWeight="Bold" />
+                        <TextBlock Text="{Binding PercentageText}" Foreground="{Binding StatusBrush}"
+                                   FontWeight="Bold" FontSize="12" HorizontalAlignment="Right" DockPanel.Dock="Right" />
+                    </DockPanel>
+                    <ProgressBar Grid.Row="2" Value="{Binding ProgressValue, Mode=OneWay}" Maximum="100" Height="8"
+                                 Margin="0,0,0,17" Background="{DynamicResource Theme.SurfaceElevated}" Foreground="{Binding ProgressBrush}" BorderThickness="0" />
+
+                    <Grid Grid.Row="3">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="BİRİKTİRİLEN" Foreground="{DynamicResource Theme.TextMuted}" FontSize="9.5" FontWeight="Bold" />
+                            <TextBlock Text="{Binding SavedText}" Foreground="{DynamicResource Theme.Income}"
+                                       FontSize="15.5" FontWeight="SemiBold" Margin="0,4,0,0" Typography.NumeralAlignment="Tabular" />
+                            <TextBlock Text="{Binding TargetLine}" Foreground="{DynamicResource Theme.TextSecondary}" FontSize="11" Margin="0,4,0,0" Typography.NumeralAlignment="Tabular" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" HorizontalAlignment="Right">
+                            <TextBlock Text="KALAN" Foreground="{DynamicResource Theme.TextMuted}" FontSize="9.5" FontWeight="Bold" HorizontalAlignment="Right" />
+                            <TextBlock Text="{Binding RemainingText}" Foreground="{Binding StatusBrush}"
+                                       FontSize="15.5" FontWeight="SemiBold" Margin="0,4,0,0" HorizontalAlignment="Right" Typography.NumeralAlignment="Tabular" />
+                            <TextBlock Text="{Binding ExtraText}" Foreground="{DynamicResource Theme.TextSecondary}" FontSize="11"
+                                       Margin="0,4,0,0" HorizontalAlignment="Right" />
+                        </StackPanel>
+                    </Grid>
+                </Grid>
+            </Border>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="26,22,26,26">
+            <Grid Margin="6,0,6,18">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*" MinWidth="0"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                    <TextBlock Text="{DynamicResource Str.Goals.Title}" Style="{StaticResource Fintech.PageTitle}" />
+                    <TextBlock Text="Tasarruflarınızı ve finansal rezerv hedeflerinizi takip edin"
+                               Foreground="{DynamicResource Theme.TextSecondary}" FontSize="12.5" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <Button x:Name="NewGoalButton" Grid.Column="1" Style="{StaticResource Fintech.PrimaryButton}"
+                        VerticalAlignment="Center" Click="NewGoal_Click">
+                    <StackPanel Orientation="Horizontal">
+                        <Viewbox Width="13" Height="13" Margin="0,0,7,0"><Canvas Width="24" Height="24"><Path Data="{StaticResource Icon.Plus}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Canvas></Viewbox>
+                        <TextBlock Text="Yeni Hedef" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+            </Grid>
+
+            <!-- Unified Horizontal 4-Column KPI Ribbon -->
+            <Border Style="{StaticResource Fintech.Card}" Padding="0" Margin="6,0,6,18">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="1"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="1"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="1"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" Margin="18,14">
+                        <TextBlock Text="TOPLAM HEDEF" Style="{StaticResource Fintech.StatLabel}" />
+                        <TextBlock x:Name="TotalTargetText" Text="—" Foreground="{DynamicResource Theme.TextPrimary}" FontSize="22" FontWeight="SemiBold" Margin="0,6,0,0" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <Border Grid.Column="1" Background="{DynamicResource Theme.BorderSubtle}"/>
+                    <StackPanel Grid.Column="2" Margin="18,14">
+                        <TextBlock Text="TOPLAM BİRİKTİRİLEN" Style="{StaticResource Fintech.StatLabel}" />
+                        <TextBlock x:Name="TotalSavedText" Text="—" Foreground="{DynamicResource Theme.Income}" FontSize="22" FontWeight="SemiBold" Margin="0,6,0,0" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <Border Grid.Column="3" Background="{DynamicResource Theme.BorderSubtle}"/>
+                    <StackPanel Grid.Column="4" Margin="18,14">
+                        <TextBlock Text="KALAN HEDEF" Style="{StaticResource Fintech.StatLabel}" />
+                        <TextBlock x:Name="RemainingTargetText" Text="—" Foreground="{DynamicResource Theme.AccentPrimary}" FontSize="22" FontWeight="SemiBold" Margin="0,6,0,0" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <Border Grid.Column="5" Background="{DynamicResource Theme.BorderSubtle}"/>
+                    <StackPanel Grid.Column="6" Margin="18,14">
+                        <TextBlock Text="HEDEF SAYISI" Style="{StaticResource Fintech.StatLabel}" />
+                        <TextBlock x:Name="GoalCountText" Text="—" Foreground="{DynamicResource Theme.TextPrimary}" FontSize="22" FontWeight="SemiBold" Margin="0,6,0,0" Typography.NumeralAlignment="Tabular" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <TextBlock x:Name="ErrorText" Visibility="Collapsed" Foreground="{DynamicResource Theme.Expense}"
+                       TextWrapping="Wrap" Margin="7,0,7,12" />
+
+            <Border x:Name="EmptyState" Visibility="Collapsed" Style="{StaticResource Fintech.Card}" Padding="24" Margin="0,0,0,14">
+                <StackPanel HorizontalAlignment="Center" MaxWidth="420">
+                    <TextBlock Text="Henüz birikim hedefi yok" Foreground="{DynamicResource Theme.TextPrimary}"
+                               FontSize="15.5" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                    <TextBlock Text="İlk hedefinizi oluşturarak birikim ilerlemenizi burada takip edebilirsiniz."
+                               Foreground="{DynamicResource Theme.TextSecondary}" FontSize="12" TextAlignment="Center" TextWrapping="Wrap" Margin="0,4,0,0" />
+                    <Button Content="＋  İlk Hedefi Oluştur" Style="{StaticResource Fintech.SecondaryButton}" HorizontalAlignment="Center"
+                            Margin="0,12,0,0" Click="NewGoal_Click" />
+                </StackPanel>
+            </Border>
+
+            <TextBlock x:Name="GoalSectionTitle" Text="Hedeflerim" Style="{StaticResource Fintech.SectionTitle}" Margin="6,3,6,12" />
+            <ItemsControl x:Name="GoalList" ItemTemplate="{StaticResource SavingsGoalCardTemplate}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+            </ItemsControl>
+            <TextBlock Text="Not: Biriktirilen tutarın güncellenmesi ayrı bir gelir veya gider kaydı oluşturmaz."
+                       Foreground="{DynamicResource Theme.TextMuted}" FontSize="11" Margin="8,4,8,0" TextWrapping="Wrap" />
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

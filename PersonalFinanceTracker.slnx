@@ -1,0 +1,8 @@
+<Solution>
+  <Project Path="PersonalFinanceTracker.Core/PersonalFinanceTracker.Core.csproj" />
+  <Project Path="PersonalFinanceTracker/PersonalFinanceTracker.csproj" />
+  <Project Path="PersonalFinanceTracker.Wpf/PersonalFinanceTracker.Wpf.csproj" />
+  <Project Path="PersonalFinanceTracker.Wpf.Tests/PersonalFinanceTracker.Wpf.Tests.csproj" />
+  <Project Path="PersonalFinanceTracker.MigrationTool/PersonalFinanceTracker.MigrationTool.csproj" />
+  <Project Path="PersonalFinanceTracker.Wpf.PreviewTool/PersonalFinanceTracker.Wpf.PreviewTool.csproj" />
+</Solution>

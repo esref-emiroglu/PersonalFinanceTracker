@@ -1,0 +1,187 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+
+    <!-- Branding & Sidebar Navigation -->
+    <sys:String x:Key="Str.BrandTitle">Personal Finance</sys:String>
+    <sys:String x:Key="Str.BrandSubtitle">WEALTH &amp; CASHFLOW</sys:String>
+    <sys:String x:Key="Str.Workspace">WORKSPACE</sys:String>
+    <sys:String x:Key="Str.WorkspaceNew">+ New</sys:String>
+    <sys:String x:Key="Str.WorkspaceEdit">Edit</sys:String>
+    <sys:String x:Key="Str.Nav.GeneralSection">GENERAL</sys:String>
+    <sys:String x:Key="Str.Nav.ManagementSection">MANAGEMENT</sys:String>
+    <sys:String x:Key="Str.Nav.Overview">Overview</sys:String>
+    <sys:String x:Key="Str.Nav.Transactions">Transactions</sys:String>
+    <sys:String x:Key="Str.Nav.Accounts">Accounts</sys:String>
+    <sys:String x:Key="Str.Nav.Loans">Loans &amp; Debts</sys:String>
+    <sys:String x:Key="Str.Nav.Investments">Investments</sys:String>
+    <sys:String x:Key="Str.Nav.Budgets">Budgets</sys:String>
+    <sys:String x:Key="Str.Nav.Goals">Savings Goals</sys:String>
+    <sys:String x:Key="Str.Nav.Reports">Reports</sys:String>
+    <sys:String x:Key="Str.Nav.Recurring">Recurring Plans</sys:String>
+    <sys:String x:Key="Str.Nav.Calendar">Payment Calendar</sys:String>
+    <sys:String x:Key="Str.Nav.Settings">Settings &amp; Backups</sys:String>
+    <sys:String x:Key="Str.SidebarFooter">Your local data stays on device</sys:String>
+
+    <!-- TopBar -->
+    <sys:String x:Key="Str.HeaderBreadcrumb">PERSONAL FINANCE MANAGEMENT</sys:String>
+    <sys:String x:Key="Str.QuickSearch">Quick Search</sys:String>
+    <sys:String x:Key="Str.HeaderWorkspaceLabel">WORKSPACE</sys:String>
+
+    <!-- Dashboard -->
+    <sys:String x:Key="Str.Dashboard.Title">Financial Dashboard</sys:String>
+    <sys:String x:Key="Str.Dashboard.LiveBadge">Live data</sys:String>
+    <sys:String x:Key="Str.Dashboard.ViewReports">View Reports</sys:String>
+    <sys:String x:Key="Str.Dashboard.NetBalance">Cumulative Net Balance</sys:String>
+    <sys:String x:Key="Str.Dashboard.TotalIncome">TOTAL INCOME</sys:String>
+    <sys:String x:Key="Str.Dashboard.TotalExpense">TOTAL EXPENSE</sys:String>
+    <sys:String x:Key="Str.Dashboard.CashflowTrend">All-time cashflow trend</sys:String>
+    <sys:String x:Key="Str.Dashboard.IncomeFlowLegend">Income flow</sys:String>
+    <sys:String x:Key="Str.Dashboard.IncomeLegend">Income</sys:String>
+    <sys:String x:Key="Str.Dashboard.ExpenseLegend">Expense</sys:String>
+    <sys:String x:Key="Str.Dashboard.CardsTitle">My Accounts</sys:String>
+    <sys:String x:Key="Str.Dashboard.CardsBtn">Accounts  ›</sys:String>
+    <sys:String x:Key="Str.Dashboard.RecentTitle">Recent Transactions</sys:String>
+    <sys:String x:Key="Str.Dashboard.RecentCountPill">Last 5 entries</sys:String>
+    <sys:String x:Key="Str.Dashboard.AllTransactionsBtn">All transactions  ›</sys:String>
+    <sys:String x:Key="Str.Dashboard.CategoriesTitle">Categories</sys:String>
+    <sys:String x:Key="Str.Dashboard.CategoriesSub">Expense breakdown</sys:String>
+    <sys:String x:Key="Str.Dashboard.AllBtn">All</sys:String>
+    <sys:String x:Key="Str.Dashboard.MonthNetTitle">This Month Net</sys:String>
+    <sys:String x:Key="Str.Dashboard.MonthNetDesc">Analyze income and expense balance in detailed reports.</sys:String>
+    <sys:String x:Key="Str.Dashboard.OpenReportsBtn">Open Reports</sys:String>
+    <sys:String x:Key="Str.Dashboard.PortfolioTitle">Investment Portfolio</sys:String>
+    <sys:String x:Key="Str.Dashboard.OpenPortfolioBtn">Open Portfolio  ›</sys:String>
+    <sys:String x:Key="Str.Dashboard.UpcomingPaymentsTitle">Upcoming Payments</sys:String>
+    <sys:String x:Key="Str.Dashboard.GoalsTitle">Savings Goals</sys:String>
+    <sys:String x:Key="Str.Dashboard.BudgetsTitle">Budget Status</sys:String>
+    <sys:String x:Key="Str.Dashboard.SmartInsightsTitle">Smart Insights</sys:String>
+
+    <!-- Transactions & Other Pages -->
+    <sys:String x:Key="Str.Transactions.Title">Transactions</sys:String>
+    <sys:String x:Key="Str.Transactions.Subtitle">Search, filter, bulk-edit, and export your income and expense entries</sys:String>
+    <sys:String x:Key="Str.Transactions.ImportCsvBtn">Import CSV</sys:String>
+    <sys:String x:Key="Str.Transactions.ExportCsvBtn">Export CSV</sys:String>
+    <sys:String x:Key="Str.Transactions.NewBtn">New Transaction</sys:String>
+    <sys:String x:Key="Str.Accounts.Title">Accounts</sys:String>
+    <sys:String x:Key="Str.Budgets.Title">Budgets</sys:String>
+    <sys:String x:Key="Str.Goals.Title">Savings Goals</sys:String>
+    <sys:String x:Key="Str.Investments.Title">Investments &amp; Portfolio</sys:String>
+    <sys:String x:Key="Str.Loans.Title">Loans &amp; Debts / Receivables</sys:String>
+    <sys:String x:Key="Str.Recurring.Title">Recurring Plans</sys:String>
+    <sys:String x:Key="Str.Calendar.Title">Payment Calendar</sys:String>
+
+    <!-- Reports -->
+    <sys:String x:Key="Str.Reports.Title">Financial Reports</sys:String>
+    <sys:String x:Key="Str.Reports.Subtitle">Cash flow, period comparison, and expense breakdown for the selected range</sys:String>
+    <sys:String x:Key="Str.Reports.ExportExcelBtn">Export Excel (.xlsx)</sys:String>
+    <sys:String x:Key="Str.Reports.ExportExecBtn">Export Report (HTML/PDF)</sys:String>
+    <sys:String x:Key="Str.Reports.UpdateBtn">Refresh Report</sys:String>
+    <sys:String x:Key="Str.Reports.KpiIncome">TOTAL INCOME</sys:String>
+    <sys:String x:Key="Str.Reports.KpiExpense">TOTAL EXPENSE</sys:String>
+    <sys:String x:Key="Str.Reports.KpiNet">NET CASH FLOW</sys:String>
+    <sys:String x:Key="Str.Reports.KpiCount">TRANSACTIONS</sys:String>
+    <sys:String x:Key="Str.Reports.KpiAverage">AVERAGE TX</sys:String>
+    <sys:String x:Key="Str.Reports.PrevPeriod">PRIOR PERIOD</sys:String>
+    <sys:String x:Key="Str.Reports.AccountPosition">NET WORTH &amp; ACCOUNTS</sys:String>
+    <sys:String x:Key="Str.Reports.PlanAnalysis">RECURRING PLANS</sys:String>
+    <sys:String x:Key="Str.Reports.MonthlyChartTitle">Monthly Income &amp; Expense</sys:String>
+    <sys:String x:Key="Str.Reports.CategoryChartTitle">Expense Breakdown by Category</sys:String>
+    <sys:String x:Key="Str.Reports.CategoryPerfTitle">Category Performance</sys:String>
+    <sys:String x:Key="Str.Reports.ProjectionTitle">6-Month Projection &amp; Net Worth History</sys:String>
+    <sys:String x:Key="Str.Reports.HealthInsightsTitle">Financial Health &amp; Insights</sys:String>
+    <sys:String x:Key="Str.Reports.WhatIfTitle">&quot;What If?&quot; Scenario Simulator</sys:String>
+    <sys:String x:Key="Str.Reports.TagSummaryTitle">Tag Cost Summary (#tag)</sys:String>
+    <sys:String x:Key="Str.Reports.ConsWealthTitle">Consolidated Wealth (All Workspaces)</sys:String>
+    <sys:String x:Key="Str.Reports.AnnualTaxTitle">Annual Fiscal &amp; Tax Summary</sys:String>
+
+    <!-- Settings -->
+    <sys:String x:Key="Str.Settings.Title">Settings &amp; Backup Restore Center</sys:String>
+    <sys:String x:Key="Str.Settings.Subtitle">Application preferences, verified SQLite backup management, and auto-categorization rules</sys:String>
+    <sys:String x:Key="Str.Settings.Card1Title">General Preferences &amp; Database Location</sys:String>
+    <sys:String x:Key="Str.Settings.SaveBtn">Save Preferences</sys:String>
+    <sys:String x:Key="Str.Settings.BaseCurrencyLabel">BASE CURRENCY</sys:String>
+    <sys:String x:Key="Str.Settings.ForecastLabel">DEFAULT FORECAST</sys:String>
+    <sys:String x:Key="Str.Settings.ThemeModeLabel">THEME MODE</sys:String>
+    <sys:String x:Key="Str.Settings.LanguageLabel">DİL / LANGUAGE</sys:String>
+    <sys:String x:Key="Str.Settings.MarketAutoRefreshLabel">AUTO MARKET REFRESH</sys:String>
+    <sys:String x:Key="Str.Settings.RulesTitle">Auto-Categorization &amp; Tagging Rules</sys:String>
+    <sys:String x:Key="Str.Settings.RuleKeywordLabel">KEYWORD</sys:String>
+    <sys:String x:Key="Str.Settings.RuleCategoryLabel">TARGET CATEGORY</sys:String>
+    <sys:String x:Key="Str.Settings.RuleTypeLabel">TYPE</sys:String>
+    <sys:String x:Key="Str.Settings.RuleAutoTagLabel">AUTO TAG (#)</sys:String>
+    <sys:String x:Key="Str.Settings.AddRuleBtn">+ Add Rule</sys:String>
+    <sys:String x:Key="Str.Settings.VersionTitle">Application Version &amp; Update Check</sys:String>
+    <sys:String x:Key="Str.Settings.CheckUpdatesBtn">Check for Updates</sys:String>
+    <sys:String x:Key="Str.Settings.OpenReleaseBtn">Open Release Page</sys:String>
+
+    <!-- TransactionEntryWindow -->
+    <sys:String x:Key="Str.TxDialog.TitleNew">Add New Transaction</sys:String>
+    <sys:String x:Key="Str.TxDialog.SubtitleNew">Create a new income or expense record</sys:String>
+    <sys:String x:Key="Str.TxDialog.TypeLabel">TRANSACTION TYPE</sys:String>
+    <sys:String x:Key="Str.TxDialog.IncomeBtn">＋  Income</sys:String>
+    <sys:String x:Key="Str.TxDialog.ExpenseBtn">−  Expense</sys:String>
+    <sys:String x:Key="Str.TxDialog.AmountLabel">AMOUNT (TRY)</sys:String>
+    <sys:String x:Key="Str.TxDialog.DescriptionLabel">DESCRIPTION</sys:String>
+    <sys:String x:Key="Str.TxDialog.CategoryLabel">CATEGORY</sys:String>
+    <sys:String x:Key="Str.TxDialog.DateLabel">DATE</sys:String>
+    <sys:String x:Key="Str.TxDialog.AccountLabel">ACCOUNT (OPTIONAL · TRY)</sys:String>
+    <sys:String x:Key="Str.TxDialog.TagsLabel">TAGS (OPTIONAL)</sys:String>
+    <sys:String x:Key="Str.TxDialog.AttachmentsLabel">RECEIPTS / INVOICES (PDF, PNG, JPG)</sys:String>
+    <sys:String x:Key="Str.TxDialog.AddAttachmentBtn">+ Attach File</sys:String>
+    <sys:String x:Key="Str.TxDialog.ScanPdfBtn">Scan PDF Receipt &amp; Autofill</sys:String>
+    <sys:String x:Key="Str.TxDialog.CancelBtn">Cancel</sys:String>
+    <sys:String x:Key="Str.TxDialog.SaveBtn">Save Transaction</sys:String>
+
+    <!-- Investments & Live Market v2.6 -->
+    <sys:String x:Key="Str.Investments.RefreshPricesBtn">Refresh Prices</sys:String>
+    <sys:String x:Key="Str.Investments.AutoRefreshLabel">Auto:</sys:String>
+    <sys:String x:Key="Str.Investments.ColTrend">30D TREND</sys:String>
+    <sys:String x:Key="Str.Investments.ColDailyPct">DAILY %</sys:String>
+    <sys:String x:Key="Str.AssetDrawer.Title">Asset Detail &amp; Price History</sys:String>
+    <sys:String x:Key="Str.AssetDrawer.Subtitle">Historical price curve and average cost benchmark</sys:String>
+    <sys:String x:Key="Str.AssetDrawer.CurrentPrice">CURRENT PRICE</sys:String>
+    <sys:String x:Key="Str.AssetDrawer.DailyChange">DAILY CHANGE</sys:String>
+    <sys:String x:Key="Str.AssetDrawer.PeriodHigh">PERIOD HIGH</sys:String>
+    <sys:String x:Key="Str.AssetDrawer.PeriodLow">PERIOD LOW</sys:String>
+    <sys:String x:Key="Str.AssetDrawer.AverageCost">AVERAGE COST</sys:String>
+    <sys:String x:Key="Str.AssetDrawer.TotalPnl">TOTAL P&amp;L</sys:String>
+    <sys:String x:Key="Str.AssetDrawer.RefreshSingleBtn">Refresh Price</sys:String>
+    <sys:String x:Key="Str.AssetDrawer.TradeBtn">Add Trade</sys:String>
+    <sys:String x:Key="Str.AssetDrawer.EditBtn">Edit</sys:String>
+    <sys:String x:Key="Str.AssetDrawer.NoHistory">No price history recorded for this range yet. Click Refresh Price to fetch live market history.</sys:String>
+    <sys:String x:Key="Str.InvestmentDialog.LookupBtn">Fetch Price / Verify</sys:String>
+    <sys:String x:Key="Str.InvestmentDialog.LookupBusy">Fetching...</sys:String>
+    <sys:String x:Key="Str.Investments.PortfolioTab">My Portfolio</sys:String>
+    <sys:String x:Key="Str.Investments.TerminalTab">Market &amp; Chart Terminal</sys:String>
+    <sys:String x:Key="Str.Investments.OpenInTerminalBtn">Open in Terminal</sys:String>
+    <sys:String x:Key="Str.Investments.WatchlistHeader">Watchlist</sys:String>
+    <sys:String x:Key="Str.Investments.PortfolioListHeader">Portfolio Holdings</sys:String>
+    <sys:String x:Key="Str.Investments.AddWatchlistBtn">+ Watch</sys:String>
+    <sys:String x:Key="Str.Investments.AddToPortfolioBtn">+ Add to Portfolio</sys:String>
+    <sys:String x:Key="Str.ProChart.CandleMode">Candle</sys:String>
+    <sys:String x:Key="Str.ProChart.AreaMode">Area</sys:String>
+    <sys:String x:Key="Str.ProChart.Volume">Volume</sys:String>
+    <sys:String x:Key="Str.ProChart.Reset">Reset</sys:String>
+    <sys:String x:Key="Str.InvestmentDialog.AssetSectionTitle">1 · ASSET SELECTION</sys:String>
+    <sys:String x:Key="Str.InvestmentDialog.PositionSectionTitle">2 · POSITION DETAILS</sys:String>
+    <sys:String x:Key="Str.InvestmentDialog.UseCurrentPrice">Use Current Price</sys:String>
+    <sys:String x:Key="Str.InvestmentDialog.CustomCodeOption">Not listed / Enter custom code...</sys:String>
+    <sys:String x:Key="Str.InvestmentDialog.PeriodHigh">PERIOD HIGH</sys:String>
+    <sys:String x:Key="Str.InvestmentDialog.PeriodLow">PERIOD LOW</sys:String>
+    <sys:String x:Key="Str.InvestmentDialog.PeriodChange">PERIOD CHANGE</sys:String>
+    <sys:String x:Key="Str.InvestmentDialog.LastUpdate">LAST UPDATE</sys:String>
+    <sys:String x:Key="Str.Investments.Subtitle">Stocks, funds, gold, FX and crypto portfolio tracking</sys:String>
+    <sys:String x:Key="Str.Investments.StrategyTab">Strategy &amp; Rebalancing</sys:String>
+    <sys:String x:Key="Str.Investments.WatchAddLabel">ADD SYMBOL TO WATCHLIST</sys:String>
+    <sys:String x:Key="Str.Investments.WatchListLabel">WATCHING</sys:String>
+    <sys:String x:Key="Str.Investments.GrowthSingleDayNote">Timeline chart appears once prices are recorded on at least 2 different days.</sys:String>
+    <sys:String x:Key="Str.ProChart.Open">Open:</sys:String>
+    <sys:String x:Key="Str.ProChart.High">High:</sys:String>
+    <sys:String x:Key="Str.ProChart.Low">Low:</sys:String>
+    <sys:String x:Key="Str.ProChart.Close">Close:</sys:String>
+    <sys:String x:Key="Str.ProChart.Vol">Vol:</sys:String>
+    <sys:String x:Key="Str.InvestmentDialog.AvgCostHint">Unit price you bought at</sys:String>
+    <sys:String x:Key="Str.InvestmentDialog.CurrentPriceHint">Auto-filled from market</sys:String>
+    <sys:String x:Key="Str.InvestmentDialog.PreviewEmptyHint">Auto-calculated once quantity is entered</sys:String>
+</ResourceDictionary>

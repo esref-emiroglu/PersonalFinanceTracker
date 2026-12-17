@@ -1,0 +1,921 @@
+<Window x:Class="PersonalFinanceTracker.Wpf.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Personal Finance · Genel Bakış" Width="1360" Height="840" MinWidth="960" MinHeight="600"
+        WindowStartupLocation="CenterScreen" WindowStyle="None" ResizeMode="CanResize"
+        Background="{DynamicResource Theme.Background}" Foreground="{DynamicResource Theme.Text}"
+        FontFamily="Segoe UI Variable Display, Segoe UI" TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType"
+        UseLayoutRounding="True" SnapsToDevicePixels="True"
+        StateChanged="MainWindow_StateChanged">
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="44" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
+    </WindowChrome.WindowChrome>
+    <Window.Resources>
+        <Style x:Key="Card" TargetType="Border" BasedOn="{StaticResource Fintech.Card}">
+            <Setter Property="Margin" Value="8"/>
+            <Setter Property="Padding" Value="24"/>
+        </Style>
+        <Style x:Key="NavButton" TargetType="Button" BasedOn="{StaticResource Fintech.NavigationButton}"/>
+        <Style x:Key="CardTitle" TargetType="TextBlock" BasedOn="{StaticResource Fintech.SectionTitle}"/>
+
+        <!-- Category Row Template (Frameless Hairline Row) -->
+        <DataTemplate x:Key="CategoryTemplate">
+            <Border Background="Transparent" BorderBrush="{DynamicResource Theme.GridRowBorder}" BorderThickness="0,0,0,1" Padding="4,8"
+                    Cursor="Hand" ToolTip="Bu kategorinin işlemlerini filtreleyerek aç" MouseLeftButtonUp="DashboardCategoryRow_MouseLeftButtonUp">
+                <Grid>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="14"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="20"/></Grid.ColumnDefinitions>
+                    <Ellipse Width="7" Height="7" Fill="{Binding Swatch}" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="1" Text="{Binding Name}" Foreground="{DynamicResource Theme.TextPrimary}" FontSize="11.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
+                    <TextBlock Grid.Column="2" Text="{Binding Amount}" Foreground="{DynamicResource Theme.TextSecondary}" FontSize="11" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" TextAlignment="Right" Margin="6,0,8,0"/>
+                    <Viewbox Grid.Column="3" Grid.RowSpan="2" Width="10" Height="10" VerticalAlignment="Center" HorizontalAlignment="Right" Opacity="0.65">
+                        <Canvas Width="24" Height="24"><Path Data="{StaticResource Icon.ArrowUpRight}" Stroke="{DynamicResource Theme.TextSecondary}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Canvas>
+                    </Viewbox>
+                    <ProgressBar Grid.Row="1" Grid.Column="1" Value="{Binding Progress}" Maximum="100" Height="4" Margin="0,5,10,0" Background="{DynamicResource Theme.ProgressBg}" Foreground="{Binding Swatch}" BorderThickness="0" AutomationProperties.Name="Kategori harcama oranı"/>
+                    <TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding Progress, StringFormat={}{0:0}%}" Foreground="{DynamicResource Theme.TextMuted}" FontSize="9.5" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" VerticalAlignment="Bottom" Margin="0,0,8,0"/>
+                </Grid>
+            </Border>
+        </DataTemplate>
+
+        <!-- Savings Goal Row Template (Frameless Horizontal Divider) -->
+        <DataTemplate x:Key="GoalTemplate">
+            <Border Background="Transparent" BorderBrush="{DynamicResource Theme.GridRowBorder}" BorderThickness="0,0,0,1" Padding="4,10">
+                <StackPanel>
+                    <DockPanel>
+                        <TextBlock Text="{Binding Name}" Foreground="{DynamicResource Theme.TextPrimary}" FontWeight="SemiBold" FontSize="12.5" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
+                        <TextBlock Text="{Binding Progress, StringFormat={}{0:0}%}" Foreground="{DynamicResource Theme.Income}" FontSize="11.5" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" DockPanel.Dock="Right" Margin="8,0,0,0"/>
+                    </DockPanel>
+                    <ProgressBar Value="{Binding Progress, Mode=OneWay}" Maximum="100" Height="4" Margin="0,7,0,6" Background="{DynamicResource Theme.ProgressBg}" Foreground="{DynamicResource Theme.Income}" BorderThickness="0" AutomationProperties.Name="Birikim hedefi ilerlemesi"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <TextBlock Text="{Binding SavedText}" Foreground="{DynamicResource Theme.TextSecondary}" FontSize="11" Typography.NumeralAlignment="Tabular"/>
+                        <TextBlock Grid.Column="1" Text="{Binding TargetText, StringFormat='Hedef: {0}'}" Foreground="{DynamicResource Theme.TextSecondary}" FontSize="11" Typography.NumeralAlignment="Tabular"/>
+                    </Grid>
+                    <TextBlock Text="{Binding RemainingText, StringFormat='Kalan: {0}'}" Foreground="{DynamicResource Theme.TextMuted}" FontSize="10" Typography.NumeralAlignment="Tabular" Margin="0,2,0,0"/>
+                </StackPanel>
+            </Border>
+        </DataTemplate>
+
+        <DataTemplate x:Key="EmptyGoalTemplate">
+            <StackPanel Margin="4,16,4,6" HorizontalAlignment="Center">
+                <TextBlock Text="{Binding Icon}" FontSize="22" Foreground="{DynamicResource Theme.Income}" HorizontalAlignment="Center"/>
+                <TextBlock Text="{Binding Title}" Foreground="{DynamicResource Theme.TextPrimary}" FontWeight="SemiBold" Margin="0,6,0,3"/>
+                <TextBlock Text="{Binding Message}" Foreground="{DynamicResource Theme.TextMuted}" FontSize="11" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="250"/>
+            </StackPanel>
+        </DataTemplate>
+
+        <!-- Matte Titanium Account Card Template -->
+        <DataTemplate x:Key="AccountSummaryTemplate">
+            <Border Background="{Binding Surface}" BorderBrush="#1CFFFFFF" BorderThickness="1" CornerRadius="10" Padding="16,13" Margin="0,4" ClipToBounds="True" AutomationProperties.Name="{Binding AccessibilityName}">
+                <Grid>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Ellipse Width="6" Height="6" Fill="#34D399" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                            <TextBlock Text="Aktif" Foreground="#9CA3AF" FontSize="10.5" FontWeight="Medium" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="12,0,6,0">
+                            <TextBlock Text="{Binding Name}" Foreground="#F3F4F6" FontWeight="SemiBold" FontSize="13.5" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
+                            <TextBlock Text="{Binding Type}" Foreground="#9CA3AF" FontSize="10.5" Margin="0,1,0,0"/>
+                        </StackPanel>
+                        <Grid Grid.Column="2" Width="26" Height="16" VerticalAlignment="Center" Opacity="0.72">
+                            <Ellipse Width="15" Height="15" Fill="#DC2626" HorizontalAlignment="Left"/>
+                            <Ellipse Width="15" Height="15" Fill="#D97706" HorizontalAlignment="Right" Opacity="0.85"/>
+                        </Grid>
+                    </Grid>
+
+                    <Grid Grid.Row="1" Margin="0,12,0,0">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Bottom">
+                            <TextBlock Text="Bakiye / Borç" Foreground="#9CA3AF" FontSize="10.5" FontWeight="Medium"/>
+                            <TextBlock Text="{Binding Balance}" Foreground="#FFFFFF" FontSize="20" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Balance}"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Bottom">
+                            <TextBlock Text="{Binding Secondary}" Foreground="#9CA3AF" FontSize="10" Typography.NumeralAlignment="Tabular" TextAlignment="Right" TextTrimming="CharacterEllipsis" MaxWidth="175" ToolTip="{Binding Secondary}"/>
+                        </StackPanel>
+                    </Grid>
+                </Grid>
+            </Border>
+        </DataTemplate>
+
+        <!-- Budget Summary Row Template (Frameless Horizontal Divider) -->
+        <DataTemplate x:Key="BudgetSummaryTemplate">
+            <Border Background="Transparent" BorderBrush="{DynamicResource Theme.GridRowBorder}" BorderThickness="0,0,0,1" Padding="4,10">
+                <StackPanel>
+                    <DockPanel>
+                        <TextBlock Text="{Binding Category}" Foreground="{DynamicResource Theme.TextPrimary}" FontWeight="SemiBold" FontSize="12.5" TextTrimming="CharacterEllipsis" ToolTip="{Binding Category}"/>
+                        <TextBlock Text="{Binding Usage}" Foreground="{Binding Accent}" FontWeight="SemiBold" FontSize="11.5" Typography.NumeralAlignment="Tabular" DockPanel.Dock="Right" Margin="8,0,0,0"/>
+                    </DockPanel>
+                    <ProgressBar Value="{Binding Progress}" Maximum="100" Height="4" Margin="0,7,0,6" Background="{DynamicResource Theme.ProgressBg}" Foreground="{Binding Accent}" BorderThickness="0"/>
+                    <DockPanel>
+                        <StackPanel Orientation="Horizontal"><TextBlock Text="Harcanan " Foreground="{DynamicResource Theme.TextMuted}" FontSize="10.5"/><TextBlock Text="{Binding Spent}" Foreground="{DynamicResource Theme.TextPrimary}" FontSize="10.5" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"/></StackPanel>
+                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right"><TextBlock Text="Limit " Foreground="{DynamicResource Theme.TextMuted}" FontSize="10.5"/><TextBlock Text="{Binding Limit}" Foreground="{DynamicResource Theme.TextPrimary}" FontSize="10.5" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"/></StackPanel>
+                    </DockPanel>
+                </StackPanel>
+            </Border>
+        </DataTemplate>
+
+        <!-- Investment Summary Row Template (Frameless Horizontal Divider) -->
+        <DataTemplate x:Key="InvestmentSummaryTemplate">
+            <Border Background="Transparent" BorderBrush="{DynamicResource Theme.GridRowBorder}" BorderThickness="0,0,0,1" Padding="4,9">
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <Border Background="{DynamicResource Theme.SurfaceElevated}" CornerRadius="5" Padding="7,3" Margin="0,0,10,0" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Symbol}" Foreground="{Binding AccentBrush}" FontSize="10.5" FontWeight="SemiBold"/>
+                    </Border>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
+                        <TextBlock Text="{Binding Name}" Foreground="{DynamicResource Theme.TextPrimary}" FontSize="12.5" FontWeight="Medium" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
+                        <TextBlock Text="{Binding MarketValueText}" Foreground="{DynamicResource Theme.TextMuted}" FontSize="11" Typography.NumeralAlignment="Tabular" Margin="0,1,0,0"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding ReturnText}" Foreground="{Binding PillForeground}" FontSize="11" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" HorizontalAlignment="Right"/>
+                        <TextBlock Text="{Binding ProfitLossText}" Foreground="{Binding ProfitBrush}" FontSize="11.5" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" HorizontalAlignment="Right" Margin="0,1,0,0"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </DataTemplate>
+
+        <!-- Reminder Row Template (Frameless Horizontal Divider) -->
+        <DataTemplate x:Key="ReminderTemplate">
+            <Button Background="Transparent" BorderThickness="0" Padding="0" HorizontalContentAlignment="Stretch" Click="Reminder_Click" AutomationProperties.Name="{Binding AccessibilityName}" Cursor="Hand">
+                <Border Background="Transparent" BorderBrush="{DynamicResource Theme.GridRowBorder}" BorderThickness="0,0,0,1" Padding="4,9">
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <Ellipse Width="6" Height="6" Fill="{DynamicResource Theme.Expense}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                        <StackPanel Grid.Column="1" Margin="0,0,8,0" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Name}" Foreground="{DynamicResource Theme.TextPrimary}" FontSize="12" FontWeight="Medium" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Foreground="{DynamicResource Theme.TextMuted}" FontSize="10.5" TextTrimming="CharacterEllipsis" Margin="0,1,0,0">
+                                <Run Text="{Binding DateLabel, Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding Category, Mode=OneWay}"/>
+                            </TextBlock>
+                        </StackPanel>
+                        <TextBlock Grid.Column="2" Text="{Binding Amount}" Foreground="{DynamicResource Theme.Expense}" FontSize="12" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center"/>
+                    </Grid>
+                </Border>
+            </Button>
+        </DataTemplate>
+
+        <!-- Recent Transaction Row Template (Zero Pill Clutter + 6px Dot + Tabular Signed Amount) -->
+        <DataTemplate x:Key="RecentTransactionTemplate">
+            <Border Background="Transparent" BorderBrush="{DynamicResource Theme.GridRowBorder}" BorderThickness="0,0,0,1" Padding="4,10">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="34"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="82"/>
+                        <ColumnDefinition Width="122"/>
+                    </Grid.ColumnDefinitions>
+                    <Border Grid.Column="0" Width="26" Height="26" CornerRadius="6" Background="{DynamicResource Theme.SurfaceElevated}" VerticalAlignment="Center" HorizontalAlignment="Left">
+                        <TextBlock Text="{Binding Icon}" Foreground="{Binding Accent}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <StackPanel Grid.Column="1" Margin="8,0,10,0" VerticalAlignment="Center">
+                        <TextBlock x:Name="RecentDescriptionText" Text="{Binding Description}" Foreground="{DynamicResource Theme.TextPrimary}" FontSize="12.5" FontWeight="Medium" TextTrimming="CharacterEllipsis" ToolTip="{Binding Description}"/>
+                        <TextBlock Text="{Binding Detail}" Foreground="{DynamicResource Theme.TextMuted}" FontSize="11" Margin="0,1.5,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Detail}"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Left">
+                        <Ellipse x:Name="RecentTypeDot" Width="6" Height="6" Fill="{DynamicResource Theme.Income}" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="RecentTypeText" Text="{Binding Type}" Foreground="{DynamicResource Theme.TextSecondary}" FontSize="11.5" FontWeight="Medium" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <TextBlock Grid.Column="3" Text="{Binding Amount}" FontSize="12.5" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" TextAlignment="Right" TextTrimming="CharacterEllipsis">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="{DynamicResource Theme.TextPrimary}"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Type}" Value="Gelir"><Setter Property="Foreground" Value="{DynamicResource Theme.Income}"/></DataTrigger>
+                                    <DataTrigger Binding="{Binding Type}" Value="Gider"><Setter Property="Foreground" Value="{DynamicResource Theme.Expense}"/></DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </Grid>
+            </Border>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Type}" Value="Gider">
+                    <Setter TargetName="RecentTypeDot" Property="Fill" Value="{DynamicResource Theme.Expense}"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <!-- Workspace Picker Template (Preserves exact visual tree for WorkspacePickerIntegrationTests) -->
+        <DataTemplate x:Key="WorkspacePickerTemplate">
+            <Grid MinWidth="0" AutomationProperties.Name="{Binding Name}">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding Name}" Foreground="{DynamicResource Theme.TextPrimary}" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
+                <Border Grid.Column="1" Background="{DynamicResource Theme.InfoSurface}" CornerRadius="4" Padding="6,2" Margin="8,0,0,0" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding TypeLabel}" Foreground="{DynamicResource Theme.AccentHover}" FontSize="9.5" FontWeight="SemiBold" />
+                </Border>
+            </Grid>
+        </DataTemplate>
+
+        <Style x:Key="AmountText" TargetType="TextBlock">
+            <Setter Property="HorizontalAlignment" Value="Right"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Typography.NumeralAlignment" Value="Tabular"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Type}" Value="Gelir"><Setter Property="Foreground" Value="{DynamicResource Theme.Income}"/></DataTrigger>
+                <DataTrigger Binding="{Binding Type}" Value="Gider"><Setter Property="Foreground" Value="{DynamicResource Theme.Expense}"/></DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource Fintech.DataGridHeader}"/>
+        <Style TargetType="DataGridCell" BasedOn="{StaticResource Fintech.DataGridCell}"/>
+        <Style TargetType="DataGridRow" BasedOn="{StaticResource Fintech.DataGridRow}"/>
+    </Window.Resources>
+
+    <Grid x:Name="RootShellGrid">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition x:Name="SidebarColumn" Width="215"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- Compact Editorial Sidebar (215px) -->
+        <Border Grid.Column="0" Background="{DynamicResource Theme.Sidebar}" BorderBrush="{DynamicResource Theme.BorderSubtle}" BorderThickness="0,0,1,0" Padding="12,12,12,12">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Top">
+                    <!-- Brand Header -->
+                    <DockPanel Margin="2,2,0,12">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border Background="{DynamicResource Theme.BrandLogoGradient}" BorderBrush="{DynamicResource Theme.Border}" BorderThickness="1" CornerRadius="7" Width="30" Height="30">
+                                <TextBlock Text="₺" Foreground="{DynamicResource Theme.TextPrimary}" FontWeight="Bold" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <StackPanel x:Name="BrandText" Margin="9,0,0,0" VerticalAlignment="Center">
+                                <TextBlock Text="{DynamicResource Str.BrandTitle}" Foreground="{DynamicResource Theme.TextPrimary}" FontWeight="SemiBold" FontSize="13.5"/>
+                                <TextBlock Text="{DynamicResource Str.BrandSubtitle}" Foreground="{DynamicResource Theme.TextMuted}" FontSize="8" FontWeight="Bold" Margin="0,1,0,0"/>
+                            </StackPanel>
+                        </StackPanel>
+                        <Button x:Name="SidebarToggleButton" DockPanel.Dock="Right" Style="{StaticResource Fintech.IconButton}" Width="26" Height="26" WindowChrome.IsHitTestVisibleInChrome="True" Click="SidebarToggle_Click" ToolTip="Menüyü daralt / genişlet" AutomationProperties.Name="Menüyü daralt veya genişlet">
+                            <Viewbox Width="14" Height="14">
+                                <Canvas Width="24" Height="24">
+                                    <Path Data="{StaticResource Icon.ChevronLeft}" Stroke="{DynamicResource Theme.Muted}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                                </Canvas>
+                            </Viewbox>
+                        </Button>
+                    </DockPanel>
+
+                    <Border x:Name="TestModeBanner" Visibility="Collapsed" Background="#332B14" BorderBrush="#8A6824" BorderThickness="1" CornerRadius="6" Padding="8,5" Margin="0,0,0,10" ToolTip="Bu oturum gerçek kullanıcı veritabanını kullanmıyor.">
+                        <StackPanel><TextBlock Text="TEST MODU" Foreground="#FACC15" FontSize="9.5" FontWeight="Bold"/><TextBlock Text="Gerçek veritabanı kullanılmıyor" Foreground="#E8D8AA" FontSize="8.5" Margin="0,1,0,0"/></StackPanel>
+                    </Border>
+
+                    <!-- Compact Single-Row Frameless Workspace Switcher -->
+                    <StackPanel x:Name="WorkspacePanel" Margin="0,0,0,14">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <ComboBox x:Name="WorkspacePicker" Style="{StaticResource Fintech.ComboBox}" Height="34" MinHeight="34" Padding="9,0,26,0" FontSize="12" AutomationProperties.Name="Çalışma alanı seç"
+                                      ItemTemplate="{StaticResource WorkspacePickerTemplate}"
+                                      SelectedValuePath="Id" TextSearch.TextPath="Name"
+                                      SelectionChanged="WorkspacePicker_SelectionChanged" />
+                            <Button x:Name="WorkspaceActionsButton" Grid.Column="1" Content="⋯" Style="{StaticResource Fintech.IconButton}" Width="28" Height="34" MinHeight="34" Margin="4,0,0,0" FontSize="14" FontWeight="Bold"
+                                    ToolTip="Çalışma alanı oluştur veya düzenle" AutomationProperties.Name="Çalışma alanı işlemleri" Click="WorkspaceActions_Click"/>
+                            <Popup x:Name="WorkspaceActionsPopup" PlacementTarget="{Binding ElementName=WorkspaceActionsButton}" Placement="Bottom" HorizontalOffset="-120" VerticalOffset="4" StaysOpen="False" AllowsTransparency="True">
+                                <Border Background="{DynamicResource Theme.PopupBg}" BorderBrush="{DynamicResource Theme.PopupBorder}" BorderThickness="1" CornerRadius="8" Padding="6" Width="178">
+                                    <StackPanel>
+                                        <Button x:Name="NewWorkspaceButton" Content="{DynamicResource Str.WorkspaceNew}" Style="{StaticResource Fintech.GhostButton}" HorizontalContentAlignment="Left" MinHeight="30" Height="30" Padding="9,4" FontSize="11.5" Click="NewWorkspace_Click"/>
+                                        <Button x:Name="EditWorkspaceButton" Content="{DynamicResource Str.WorkspaceEdit}" Style="{StaticResource Fintech.GhostButton}" HorizontalContentAlignment="Left" MinHeight="30" Height="30" Padding="9,4" FontSize="11.5" Margin="0,2,0,0" Click="EditWorkspace_Click"/>
+                                    </StackPanel>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                        <TextBlock x:Name="WorkspaceStatusText" Text="" Foreground="{DynamicResource Theme.TextMuted}" FontSize="9.5" TextWrapping="Wrap" Margin="2,4,2,0">
+                            <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Visible"/><Style.Triggers><DataTrigger Binding="{Binding Text, RelativeSource={RelativeSource Self}}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+                        </TextBlock>
+                    </StackPanel>
+
+                    <TextBlock x:Name="GeneralSectionLabel" Text="{DynamicResource Str.Nav.GeneralSection}" Foreground="{DynamicResource Theme.TextMuted}" FontSize="9.5" FontWeight="Bold" Margin="10,0,0,6"/>
+                    <Button x:Name="OverviewNavButton" Style="{StaticResource NavButton}" Tag="Active" Click="Overview_Click" AutomationProperties.Name="Genel Bakış sayfası">
+                        <StackPanel Orientation="Horizontal">
+                            <Viewbox Width="15" Height="15" Margin="0,0,10,0"><Canvas Width="24" Height="24"><Path Data="{StaticResource Icon.Overview}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas></Viewbox>
+                            <TextBlock Text="{DynamicResource Str.Nav.Overview}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+
+                    <TextBlock x:Name="ManagementSectionLabel" Text="{DynamicResource Str.Nav.ManagementSection}" Foreground="{DynamicResource Theme.TextMuted}" FontSize="9.5" FontWeight="Bold" Margin="10,14,0,6"/>
+                    <Button x:Name="TransactionsNavButton" Style="{StaticResource NavButton}" Click="Transactions_Click" AutomationProperties.Name="İşlemler sayfası">
+                        <StackPanel Orientation="Horizontal">
+                            <Viewbox Width="16" Height="16" Margin="0,0,11,0"><Canvas Width="24" Height="24"><Path Data="{StaticResource Icon.Transactions}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.9" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas></Viewbox>
+                            <TextBlock Text="{DynamicResource Str.Nav.Transactions}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="AccountsNavButton" Style="{StaticResource NavButton}" Click="Accounts_Click" AutomationProperties.Name="Hesaplar sayfası">
+                        <StackPanel Orientation="Horizontal">
+                            <Viewbox Width="16" Height="16" Margin="0,0,11,0"><Canvas Width="24" Height="24"><Path Data="{StaticResource Icon.Accounts}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.9" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas></Viewbox>
+                            <TextBlock Text="{DynamicResource Str.Nav.Accounts}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="LoansNavButton" Style="{StaticResource NavButton}" Click="Loans_Click" AutomationProperties.Name="Krediler ve Borç Alacak sayfası">
+                        <StackPanel Orientation="Horizontal">
+                            <Viewbox Width="16" Height="16" Margin="0,0,11,0"><Canvas Width="24" Height="24"><Path Data="{StaticResource Icon.Budgets}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.9" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas></Viewbox>
+                            <TextBlock Text="{DynamicResource Str.Nav.Loans}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="InvestmentsNavButton" Style="{StaticResource NavButton}" Click="Investments_Click" AutomationProperties.Name="Yatırımlar sayfası">
+                        <StackPanel Orientation="Horizontal">
+                            <Viewbox Width="16" Height="16" Margin="0,0,11,0"><Canvas Width="24" Height="24"><Path Data="{StaticResource Icon.TrendingUp}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.9" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas></Viewbox>
+                            <TextBlock Text="{DynamicResource Str.Nav.Investments}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="BudgetsNavButton" Style="{StaticResource NavButton}" Click="Budgets_Click" AutomationProperties.Name="Bütçeler sayfası">
+                        <StackPanel Orientation="Horizontal">
+                            <Viewbox Width="16" Height="16" Margin="0,0,11,0"><Canvas Width="24" Height="24"><Path Data="{StaticResource Icon.Budgets}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.9" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas></Viewbox>
+                            <TextBlock Text="{DynamicResource Str.Nav.Budgets}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="SavingsGoalsNavButton" Style="{StaticResource NavButton}" Click="SavingsGoals_Click" AutomationProperties.Name="Birikim Hedefleri sayfası">
+                        <StackPanel Orientation="Horizontal">
+                            <Viewbox Width="16" Height="16" Margin="0,0,11,0"><Canvas Width="24" Height="24"><Path Data="{StaticResource Icon.Goals}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.9" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas></Viewbox>
+                            <TextBlock Text="{DynamicResource Str.Nav.Goals}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="ReportsNavButton" Style="{StaticResource NavButton}" Click="Reports_Click" AutomationProperties.Name="Raporlar sayfası">
+                        <StackPanel Orientation="Horizontal">
+                            <Viewbox Width="16" Height="16" Margin="0,0,11,0"><Canvas Width="24" Height="24"><Path Data="{StaticResource Icon.Reports}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.9" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas></Viewbox>
+                            <TextBlock Text="{DynamicResource Str.Nav.Reports}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="RecurringPlansNavButton" Style="{StaticResource NavButton}" Click="RecurringPlans_Click" AutomationProperties.Name="Düzenli İşlemler sayfası">
+                        <StackPanel Orientation="Horizontal">
+                            <Viewbox Width="16" Height="16" Margin="0,0,11,0"><Canvas Width="24" Height="24"><Path Data="{StaticResource Icon.Recurring}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.9" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas></Viewbox>
+                            <TextBlock Text="{DynamicResource Str.Nav.Recurring}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="PaymentCalendarNavButton" Style="{StaticResource NavButton}" Click="PaymentCalendar_Click" AutomationProperties.Name="Ödeme Takvimi sayfası">
+                        <StackPanel Orientation="Horizontal">
+                            <Viewbox Width="16" Height="16" Margin="0,0,11,0"><Canvas Width="24" Height="24"><Path Data="{StaticResource Icon.Calendar}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.9" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas></Viewbox>
+                            <TextBlock Text="{DynamicResource Str.Nav.Calendar}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="SettingsNavButton" Style="{StaticResource NavButton}" Click="Settings_Click" AutomationProperties.Name="Ayarlar ve Yedekler sayfası">
+                        <StackPanel Orientation="Horizontal">
+                            <Viewbox Width="16" Height="16" Margin="0,0,11,0"><Canvas Width="24" Height="24"><Path Data="{StaticResource Icon.Customize}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.9" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas></Viewbox>
+                            <TextBlock Text="{DynamicResource Str.Nav.Settings}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+
+                <!-- Frameless Security Footer -->
+                <StackPanel DockPanel.Dock="Bottom" VerticalAlignment="Bottom" Orientation="Horizontal" Margin="8,10,4,2">
+                    <Viewbox Width="12" Height="12" Margin="0,0,7,0" VerticalAlignment="Center" Opacity="0.75">
+                        <Canvas Width="24" Height="24">
+                            <Path Data="{StaticResource Icon.Lock}" Stroke="{DynamicResource Theme.Income}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                        </Canvas>
+                    </Viewbox>
+                    <TextBlock x:Name="SidebarFooter" Text="{DynamicResource Str.SidebarFooter}" Foreground="{DynamicResource Theme.TextMuted}" TextWrapping="Wrap" FontSize="10" VerticalAlignment="Center"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Main Workspace Content -->
+        <Grid Grid.Column="1" ClipToBounds="True">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="44"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <!-- Sleek 44px Seamless Window Top Bar -->
+            <Border Grid.Row="0" Style="{StaticResource Fintech.TopBar}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" MinWidth="0"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Clean Left Page Title (Hidden history/breadcrumb/workspace controls kept for test & binding parity) -->
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
+                        <TextBlock x:Name="HeaderPageTitle" Text="{DynamicResource Str.Nav.Overview}" Foreground="{DynamicResource Theme.TextPrimary}" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                        <Button x:Name="BackButton" Visibility="Collapsed" Click="Back_Click" IsEnabled="False"/>
+                        <Button x:Name="ForwardButton" Visibility="Collapsed" Click="Forward_Click" IsEnabled="False"/>
+                        <TextBlock x:Name="HeaderBreadcrumb" Visibility="Collapsed" Text="{DynamicResource Str.HeaderBreadcrumb}"/>
+                        <TextBlock x:Name="HeaderWorkspaceName" Visibility="Collapsed" Text="Kişisel Finanslarım"/>
+                    </StackPanel>
+
+                    <Button x:Name="CommandPaletteButton" Grid.Column="1" Style="{StaticResource Fintech.SecondaryButton}" MinHeight="28" Height="28" Padding="9,0" Margin="0,0,6,0" VerticalAlignment="Center"
+                            WindowChrome.IsHitTestVisibleInChrome="True" Click="CommandPalette_Click" ToolTip="Global Arama &amp; Komut Paleti (Ctrl+K)" AutomationProperties.Name="Hızlı Ara ve Komut Paleti">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Viewbox Width="12" Height="12" Margin="0,0,6,0"><Canvas Width="24" Height="24"><Path Data="{StaticResource Icon.Search}" Stroke="{DynamicResource Theme.TextSecondary}" StrokeThickness="2.1" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Canvas></Viewbox>
+                            <TextBlock Text="{DynamicResource Str.QuickSearch}" Foreground="{DynamicResource Theme.TextSecondary}" FontSize="11.5" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                            <Border Background="{DynamicResource Theme.PillBg}" BorderBrush="{DynamicResource Theme.PillBorder}" BorderThickness="1" CornerRadius="4" Padding="4,1" VerticalAlignment="Center">
+                                <TextBlock Text="Ctrl+K" Foreground="{DynamicResource Theme.TextMuted}" FontSize="9" FontWeight="Bold"/>
+                            </Border>
+                        </StackPanel>
+                    </Button>
+
+                    <!-- Proactive Alert Bell + Drawer Popup -->
+                    <Grid Grid.Column="2" Margin="0,0,6,0" VerticalAlignment="Center">
+                        <Button x:Name="AlertBellButton" Style="{StaticResource Fintech.SecondaryButton}" MinHeight="28" Height="28" Padding="8,0"
+                                WindowChrome.IsHitTestVisibleInChrome="True" Click="AlertBell_Click" ToolTip="Proaktif Bildirim &amp; Aksiyon Merkezi" AutomationProperties.Name="Bildirim Merkezi">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Viewbox Width="13" Height="13" Margin="0,0,4,0">
+                                    <Canvas Width="24" Height="24">
+                                        <Path Data="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9 M13.73 21a2 2 0 0 1-3.46 0" Stroke="{DynamicResource Theme.TextSecondary}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                    </Canvas>
+                                </Viewbox>
+                                <Border x:Name="AlertBadgeBorder" Background="{DynamicResource Theme.Expense}" CornerRadius="4" Padding="5,1" Visibility="Collapsed">
+                                    <TextBlock x:Name="AlertBadgeText" Text="0" Foreground="#FFFFFF" FontSize="9" FontWeight="Bold" Typography.NumeralAlignment="Tabular"/>
+                                </Border>
+                            </StackPanel>
+                        </Button>
+                        <Popup x:Name="AlertCenterPopup" PlacementTarget="{Binding ElementName=AlertBellButton}" Placement="Bottom" HorizontalOffset="-260" VerticalOffset="6" StaysOpen="False" AllowsTransparency="True">
+                            <Border Background="{DynamicResource Theme.PopupBg}" BorderBrush="{DynamicResource Theme.PopupBorder}" BorderThickness="1" CornerRadius="10" Width="430" MaxHeight="520" Padding="16">
+                                <DockPanel>
+                                    <Grid DockPanel.Dock="Top" Margin="0,0,0,10">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                        <StackPanel>
+                                            <TextBlock Text="Bildirim &amp; Aksiyon Merkezi" Foreground="{DynamicResource Theme.TextPrimary}" FontSize="14.5" FontWeight="Bold"/>
+                                            <TextBlock x:Name="AlertPopupSummaryText" Text="Aktif bildirim yok" Foreground="{DynamicResource Theme.TextSecondary}" FontSize="11" Margin="0,2,0,0"/>
+                                        </StackPanel>
+                                        <Button Grid.Column="1" Content="Tümünü Okundu" Style="{StaticResource Fintech.GhostButton}" Padding="8,4" FontSize="11" MinHeight="28" Height="28" Click="MarkAllAlertsRead_Click"/>
+                                    </Grid>
+                                    <ScrollViewer MaxHeight="410" VerticalScrollBarVisibility="Auto">
+                                        <Grid>
+                                            <ItemsControl x:Name="AlertPopupList">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Border Background="{DynamicResource Theme.InnerPanelBg}" BorderBrush="{Binding AccentBrush}" BorderThickness="1" CornerRadius="8" Padding="11,9" Margin="0,0,0,8">
+                                                            <StackPanel>
+                                                                <Grid>
+                                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                                    <TextBlock Text="{Binding Title}" Foreground="{DynamicResource Theme.TextPrimary}" FontSize="12" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
+                                                                    <Border Grid.Column="1" Background="{Binding PillBackground}" CornerRadius="4" Padding="6,2">
+                                                                        <TextBlock Text="{Binding SeverityLabel}" Foreground="{Binding PillForeground}" FontSize="9.5" FontWeight="Bold"/>
+                                                                    </Border>
+                                                                </Grid>
+                                                                <TextBlock Text="{Binding Message}" Foreground="{DynamicResource Theme.TextSecondary}" FontSize="11" Margin="0,4,0,8" TextWrapping="Wrap"/>
+                                                                <WrapPanel>
+                                                                    <Button Content="{Binding ActionLabel}" Tag="{Binding}" Style="{StaticResource Fintech.PrimaryButton}" MinHeight="26" Height="26" Padding="10,2" FontSize="10.5" Margin="0,0,6,0" Click="AlertAction_Click"/>
+                                                                    <Button Content="Okundu" Tag="{Binding}" Style="{StaticResource Fintech.SecondaryButton}" MinHeight="26" Height="26" Padding="8,2" FontSize="10.5" Margin="0,0,6,0" Click="MarkAlertRead_Click"/>
+                                                                    <Button Content="Ertele (1g)" Tag="{Binding}" Style="{StaticResource Fintech.GhostButton}" MinHeight="26" Height="26" Padding="8,2" FontSize="10.5" Click="SnoozeAlert_Click"/>
+                                                                </WrapPanel>
+                                                            </StackPanel>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                            <TextBlock x:Name="AlertEmptyText" Text="Şu anda bekleyen acil bildirim yok." Foreground="{DynamicResource Theme.TextMuted}" FontSize="12" HorizontalAlignment="Center" Margin="0,12" Visibility="Collapsed"/>
+                                        </Grid>
+                                    </ScrollViewer>
+                                </DockPanel>
+                            </Border>
+                        </Popup>
+                    </Grid>
+
+                    <Button x:Name="ShortcutsHelpButton" Grid.Column="3" Content="?" Style="{StaticResource Fintech.SecondaryButton}" Width="28" MinWidth="28" MinHeight="28" Height="28" Padding="0" Margin="0,0,6,0"
+                            WindowChrome.IsHitTestVisibleInChrome="True" Click="ShortcutsHelp_Click" ToolTip="Klavye Kısayolları Kılavuzu (F1 / Ctrl+?)" AutomationProperties.Name="Klavye Kısayolları"/>
+
+                    <Button x:Name="PrivacyModeButton" Grid.Column="4" Style="{StaticResource Fintech.SecondaryButton}" Width="28" MinWidth="28" MinHeight="28" Height="28" Padding="0" Margin="0,0,6,0"
+                            WindowChrome.IsHitTestVisibleInChrome="True" Click="PrivacyMode_Click" ToolTip="Gizlilik Modu: Tutarları Maskele (Ctrl+Shift+P)" AutomationProperties.Name="Gizlilik Modu">
+                        <Viewbox Width="14" Height="14">
+                            <Canvas Width="24" Height="24">
+                                <Path Data="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                            </Canvas>
+                        </Viewbox>
+                    </Button>
+
+                    <Button x:Name="LockAppButton" Grid.Column="5" Visibility="Collapsed" Style="{StaticResource Fintech.SecondaryButton}" Width="28" MinWidth="28" MinHeight="28" Height="28" Padding="0" Margin="0,0,6,0"
+                            WindowChrome.IsHitTestVisibleInChrome="True" Click="LockApp_Click" ToolTip="Uygulamayı Kilitle (Ctrl+L)" AutomationProperties.Name="Uygulamayı Kilitle">
+                        <Viewbox Width="13" Height="13">
+                            <Canvas Width="24" Height="24">
+                                <Path Data="{StaticResource Icon.Lock}" Stroke="{DynamicResource Theme.Warning}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                            </Canvas>
+                        </Viewbox>
+                    </Button>
+
+                    <Border x:Name="HeaderTestMode" Grid.Column="6" Visibility="Collapsed" Background="{DynamicResource Theme.WarningSurface}" BorderBrush="{DynamicResource Theme.Warning}" BorderThickness="1" CornerRadius="4" Padding="7,3" Margin="0,0,6,0" VerticalAlignment="Center" AutomationProperties.Name="Test modu, gerçek veritabanı kullanılmıyor">
+                        <TextBlock Text="TEST VERİTABANI · GERÇEK VERİTABANI KULLANILMIYOR" Foreground="{DynamicResource Theme.Warning}" FontWeight="Bold" FontSize="9"/>
+                    </Border>
+
+                    <Border Grid.Column="7" Width="1" Height="18" Background="{DynamicResource Theme.BorderSubtle}" Margin="4,0,6,0" VerticalAlignment="Center"/>
+
+                    <!-- Minimal WindowChrome Caption Controls -->
+                    <Button x:Name="MinimizeButton" Grid.Column="8" Style="{StaticResource Fintech.IconButton}" Width="30" Height="28" MinHeight="28" Margin="0,0,2,0"
+                            WindowChrome.IsHitTestVisibleInChrome="True" Click="MinimizeWindow_Click" ToolTip="Küçült" AutomationProperties.Name="Pencereyi küçült">
+                        <Viewbox Width="11" Height="11"><Canvas Width="24" Height="24"><Path Data="M5,14 H19" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Canvas></Viewbox>
+                    </Button>
+                    <Button x:Name="MaximizeRestoreButton" Grid.Column="9" Style="{StaticResource Fintech.IconButton}" Width="30" Height="28" MinHeight="28" Margin="0,0,2,0"
+                            WindowChrome.IsHitTestVisibleInChrome="True" Click="MaximizeRestoreWindow_Click" ToolTip="Ekranı Kapla" AutomationProperties.Name="Ekranı kapla veya küçült">
+                        <Viewbox Width="10" Height="10"><Canvas Width="24" Height="24"><Path x:Name="MaximizeIconPath" Data="M5,5 H19 V19 H5 Z" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeLineJoin="Round"/></Canvas></Viewbox>
+                    </Button>
+                    <Button x:Name="CloseWindowButton" Grid.Column="10" Style="{StaticResource Fintech.IconButton}" Width="30" Height="28" MinHeight="28"
+                            WindowChrome.IsHitTestVisibleInChrome="True" Click="CloseWindow_Click" ToolTip="Kapat" AutomationProperties.Name="Pencereyi kapat">
+                        <Viewbox Width="11" Height="11"><Canvas Width="24" Height="24"><Path Data="{StaticResource Icon.Close}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Canvas></Viewbox>
+                    </Button>
+                </Grid>
+            </Border>
+
+            <!-- Structural Editorial Dashboard (Hero Net Worth + Metric Strip + Balanced 2-Column Bento Grid) -->
+            <ScrollViewer x:Name="OverviewPage" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Margin="26,20,26,28">
+                    <!-- Clean Page Header Row (Zero Pill Clutter) -->
+                    <Grid Margin="8,0,8,16">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="{DynamicResource Str.Dashboard.Title}" Style="{StaticResource Fintech.PageTitle}" FontSize="24" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                            <TextBlock x:Name="DashboardHealthScoreText" Text="Sağlık Skoru: —/100" Foreground="{DynamicResource Theme.TextMuted}" FontSize="11" FontWeight="Medium" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" Margin="0,2,0,0"/>
+                        </StackPanel>
+                        <WrapPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
+                            <ComboBox x:Name="CashflowPeriodBox" Style="{StaticResource Fintech.ComboBox}" Width="98" Height="32" FontSize="11.5" Margin="0,2,8,2" SelectedIndex="1" SelectionChanged="CashflowPeriodBox_SelectionChanged" AutomationProperties.Name="Nakit akışı dönemini seç">
+                                <ComboBoxItem Content="3 ay" Tag="3"/>
+                                <ComboBoxItem Content="6 ay" Tag="6"/>
+                                <ComboBoxItem Content="12 ay" Tag="12"/>
+                            </ComboBox>
+                            <Button Style="{StaticResource Fintech.SecondaryButton}" MinHeight="32" Height="32" Padding="12,4" FontSize="11.5" Margin="0,2,8,2" Click="Reports_Click">
+                                <TextBlock Text="{DynamicResource Str.Dashboard.ViewReports}" VerticalAlignment="Center"/>
+                            </Button>
+                            <Button Style="{StaticResource Fintech.PrimaryButton}" MinHeight="32" Height="32" Padding="13,4" FontSize="11.5" Margin="0,2,0,2" Click="Transactions_Click">
+                                <TextBlock Text="{DynamicResource Str.Nav.Transactions}" VerticalAlignment="Center"/>
+                            </Button>
+                        </WrapPanel>
+                    </Grid>
+
+                    <!-- Onboarding Banner (Only shown when selected workspace has no accounts, transactions, or investments) -->
+                    <Border x:Name="OnboardingCard" Visibility="Collapsed" Style="{StaticResource Card}" Margin="6,0,6,10" Padding="20,16" Background="{DynamicResource Theme.HeroSurface}" BorderBrush="{DynamicResource Theme.AccentPrimary}">
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
+                                <TextBlock Text="Hoş Geldiniz · İlk Finansal Kurulumunuzu Tamamlayın" Foreground="{DynamicResource Theme.TextPrimary}" FontSize="15.5" FontWeight="Bold"/>
+                                <TextBlock Text="Bu çalışma alanı şu anda boş. Baz para biriminizi seçip ilk hesabınızı ekleyebilir ya da mevcut alanınıza hiç dokunmadan izole 'Demo Portföyü' ile tüm özellikleri keşfedebilirsiniz."
+                                           Foreground="{DynamicResource Theme.TextSecondary}" FontSize="11.5" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                            </StackPanel>
+                            <WrapPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
+                                <ComboBox x:Name="OnboardingCurrencyCombo" Style="{StaticResource Fintech.ComboBox}" Width="96" Height="36" Margin="0,2,8,2" SelectedIndex="0" ToolTip="Baz Para Birimi">
+                                    <ComboBoxItem Content="TRY"/>
+                                    <ComboBoxItem Content="USD"/>
+                                    <ComboBoxItem Content="EUR"/>
+                                    <ComboBoxItem Content="GBP"/>
+                                </ComboBox>
+                                <Button Content="İlk Hesabı Ekle" Style="{StaticResource Fintech.PrimaryButton}" MinHeight="36" Height="36" Padding="14,6" Margin="0,2,8,2" Click="OnboardingAddAccount_Click"/>
+                                <Button x:Name="OnboardingExploreDemoButton" Content="Demo ile Keşfet" Style="{StaticResource Fintech.SecondaryButton}" MinHeight="36" Height="36" Padding="14,6" Margin="0,2,0,2" Click="OnboardingExploreDemo_Click"/>
+                            </WrapPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- Hero Net Worth & Edge-to-Edge Cashflow Surface (No Box-in-Box Nesting) -->
+                    <Border Style="{StaticResource Card}" Margin="8,0,8,12" Padding="26,22,26,18" AutomationProperties.Name="Finansal özet ve nakit akışı">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="232"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <!-- Hero Header: Giant 38px SemiBold Net Balance + Frameless Metric Strip separated by 1px vertical hairlines -->
+                            <Grid Grid.Row="0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center" Margin="0,0,32,0">
+                                    <TextBlock Text="{DynamicResource Str.Dashboard.NetBalance}" Style="{StaticResource Fintech.StatLabel}"/>
+                                    <TextBlock x:Name="BalanceText" Text="—" Foreground="{DynamicResource Theme.TextPrimary}" FontSize="38" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Margin="0,3,0,0" TextTrimming="CharacterEllipsis" ToolTip="Gelir toplamı eksi gider toplamı" AutomationProperties.Name="Kümülatif net durum"/>
+                                </StackPanel>
+
+                                <WrapPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
+                                    <Border Width="1" Height="38" Background="{DynamicResource Theme.BorderSubtle}" Margin="0,0,24,0" VerticalAlignment="Center"/>
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
+                                        <TextBlock Text="{DynamicResource Str.Dashboard.TotalIncome}" Style="{StaticResource Fintech.StatLabel}"/>
+                                        <TextBlock x:Name="IncomeText" Text="—" Foreground="{DynamicResource Theme.Income}" FontSize="18" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+                                    <Border Width="1" Height="38" Background="{DynamicResource Theme.BorderSubtle}" Margin="0,0,24,0" VerticalAlignment="Center"/>
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
+                                        <TextBlock Text="{DynamicResource Str.Dashboard.TotalExpense}" Style="{StaticResource Fintech.StatLabel}"/>
+                                        <TextBlock x:Name="ExpenseText" Text="—" Foreground="{DynamicResource Theme.Expense}" FontSize="18" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+                                    <Border Width="1" Height="38" Background="{DynamicResource Theme.BorderSubtle}" Margin="0,0,24,0" VerticalAlignment="Center"/>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="{DynamicResource Str.Dashboard.MonthNetTitle}" Style="{StaticResource Fintech.StatLabel}" VerticalAlignment="Center"/>
+                                            <TextBlock x:Name="MonthLabel" Foreground="{DynamicResource Theme.TextMuted}" FontSize="11" FontWeight="Medium" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                        <TextBlock x:Name="MonthNetText" Text="—" Foreground="{DynamicResource Theme.TextPrimary}" FontSize="18" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+                                </WrapPanel>
+                            </Grid>
+
+                            <Border Grid.Row="1" Height="1" Background="{DynamicResource Theme.BorderSubtle}" Margin="0,16,0,14"/>
+
+                            <!-- Edge-to-Edge Cashflow Canvas (Directly in Card, Zero Inner Box) -->
+                            <Canvas x:Name="CashflowCanvas" Grid.Row="2" ClipToBounds="True" SizeChanged="CashflowCanvas_SizeChanged" AutomationProperties.Name="Aylık gelir ve gider grafiği" AutomationProperties.HelpText="Grafik aylara göre gelir ve gider toplamlarını gösterir."/>
+
+                            <!-- Footer Legend (Clean Dots, No Hatch Pill Clutter) -->
+                            <Grid Grid.Row="3" Margin="2,10,2,0">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <TextBlock Text="{DynamicResource Str.Dashboard.CashflowTrend}" Foreground="{DynamicResource Theme.TextMuted}" FontSize="11" VerticalAlignment="Center"/>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Ellipse Width="6" Height="6" Fill="{DynamicResource Theme.Income}" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{DynamicResource Str.Dashboard.IncomeLegend}" Foreground="{DynamicResource Theme.TextMuted}" FontSize="11" Margin="0,0,14,0" VerticalAlignment="Center"/>
+                                    <Ellipse Width="6" Height="6" Fill="{DynamicResource Theme.Expense}" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{DynamicResource Str.Dashboard.ExpenseLegend}" Foreground="{DynamicResource Theme.TextMuted}" FontSize="11" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Grid>
+                        </Grid>
+                    </Border>
+
+                    <!-- Bento Row 1: Son İşlemler (1.28*) | Hesaplarım (1*) -->
+                    <Grid Margin="0,0,0,6" HorizontalAlignment="Stretch">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1.28*"/>
+                            <ColumnDefinition Width="1*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Left: Son İşlemler -->
+                        <Border Grid.Column="0" Style="{StaticResource Card}" Margin="8" Padding="24,18">
+                            <DockPanel>
+                                <Grid DockPanel.Dock="Top" Margin="0,0,0,12">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="{DynamicResource Str.Dashboard.RecentTitle}" Style="{StaticResource CardTitle}" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Content="{DynamicResource Str.Dashboard.AllTransactionsBtn}" Style="{StaticResource Fintech.GhostButton}" Click="Transactions_Click" Padding="9,3" MinHeight="28" Height="28" FontSize="11" AutomationProperties.Name="Tüm işlemleri görüntüle"/>
+                                </Grid>
+
+                                <!-- Table Header Strip -->
+                                <Grid DockPanel.Dock="Top" Margin="4,2,4,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="34"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="82"/>
+                                        <ColumnDefinition Width="122"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="1" Text="İŞLEM" Foreground="{DynamicResource Theme.TextMuted}" FontSize="10.5" FontWeight="Medium" Margin="8,0,0,0"/>
+                                    <TextBlock Grid.Column="2" Text="TÜR" Foreground="{DynamicResource Theme.TextMuted}" FontSize="10.5" FontWeight="Medium" HorizontalAlignment="Left"/>
+                                    <TextBlock Grid.Column="3" Text="TUTAR" Foreground="{DynamicResource Theme.TextMuted}" FontSize="10.5" FontWeight="Medium" HorizontalAlignment="Right"/>
+                                </Grid>
+
+                                <Grid>
+                                    <ItemsControl x:Name="RecentGrid" ItemTemplate="{StaticResource RecentTransactionTemplate}"/>
+                                    <TextBlock x:Name="RecentEmptyText" Text="Henüz işlem kaydı yok." Foreground="{DynamicResource Theme.TextSecondary}" FontSize="11.5" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,8" Visibility="Collapsed"/>
+                                </Grid>
+                            </DockPanel>
+                        </Border>
+
+                        <!-- Right: Hesaplarım -->
+                        <Border Grid.Column="1" Style="{StaticResource Card}" Margin="6" Padding="20,16" ClipToBounds="True">
+                            <DockPanel>
+                                <Grid DockPanel.Dock="Top" Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="{DynamicResource Str.Dashboard.CardsTitle}" Style="{StaticResource CardTitle}"/>
+                                        <TextBlock x:Name="AccountSummaryCaption" Text="Gerçek hesap bakiyeleri" Foreground="{DynamicResource Theme.TextSecondary}" FontSize="10.5" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" ToolTip="Kredi kartı borcu varlık bakiyesine eklenmez."/>
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Content="+ Tümü" Style="{StaticResource Fintech.GhostButton}" Padding="9,3" MinHeight="28" Height="28" FontSize="11" Click="Accounts_Click" ToolTip="Hesapları aç" AutomationProperties.Name="Tüm hesapları aç"/>
+                                </Grid>
+                                <Grid>
+                                    <ItemsControl x:Name="AccountSummaryList" ItemTemplate="{StaticResource AccountSummaryTemplate}" KeyboardNavigation.TabNavigation="Local"/>
+                                    <StackPanel x:Name="AccountSummaryEmptyState" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,10">
+                                        <TextBlock x:Name="AccountSummaryEmptyText" Text="Bu çalışma alanında aktif hesap yok." Foreground="{DynamicResource Theme.TextMuted}" FontSize="11.5" TextAlignment="Center" HorizontalAlignment="Center"/>
+                                        <Button Content="+ İlk Hesabı Ekle" Style="{StaticResource Fintech.GhostButton}" MinHeight="28" Height="28" Padding="10,2" FontSize="11" Foreground="{DynamicResource Theme.AccentHover}" Margin="0,6,0,0" HorizontalAlignment="Center" Click="Accounts_Click"/>
+                                    </StackPanel>
+                                </Grid>
+                            </DockPanel>
+                        </Border>
+                    </Grid>
+
+                    <!-- Bento Row 2: Harcama Kategorileri (1*) | Yatırım Portföyü (1.15*) -->
+                    <Grid Margin="0,0,0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1*"/>
+                            <ColumnDefinition Width="1.15*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Left: Harcama Kategorileri -->
+                        <Border Grid.Column="0" Style="{StaticResource Card}" Margin="6" Padding="20,16">
+                            <DockPanel>
+                                <Grid DockPanel.Dock="Top" Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Text="{DynamicResource Str.Dashboard.CategoriesTitle}" Style="{StaticResource CardTitle}"/>
+                                        <TextBlock Text="{DynamicResource Str.Dashboard.CategoriesSub}" Foreground="{DynamicResource Theme.TextSecondary}" FontSize="10.5" Margin="0,2,0,0"/>
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Content="{DynamicResource Str.Dashboard.AllBtn}" Style="{StaticResource Fintech.GhostButton}" Click="Reports_Click" Padding="9,3" MinHeight="28" Height="28" FontSize="11"/>
+                                </Grid>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Grid Width="136" Height="136" VerticalAlignment="Center" Margin="0,0,18,0">
+                                        <Canvas x:Name="DonutCanvas" Width="136" Height="136" ClipToBounds="True"/>
+                                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" MaxWidth="82">
+                                            <TextBlock Text="TOPLAM GİDER" Foreground="{DynamicResource Theme.TextMuted}" FontSize="7.5" FontWeight="Bold" HorizontalAlignment="Center"/>
+                                            <TextBlock x:Name="DonutTotal" Text="—" Foreground="{DynamicResource Theme.TextPrimary}" FontWeight="Bold" FontSize="11.5" HorizontalAlignment="Center" Margin="0,2,0,0" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis"/>
+                                        </StackPanel>
+                                    </Grid>
+                                    <ItemsControl x:Name="CategoryList" Grid.Column="1" VerticalAlignment="Center" ItemTemplate="{StaticResource CategoryTemplate}"/>
+                                    <TextBlock x:Name="CategoryEmptyText" Grid.ColumnSpan="2" Text="Gider kaydı olduğunda kategoriler burada görünür." Foreground="{DynamicResource Theme.TextMuted}" FontSize="11.5" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
+                                </Grid>
+                            </DockPanel>
+                        </Border>
+
+                        <!-- Right: Investment Portfolio (Frameless Metric Strip + Compact Empty State) -->
+                        <Border Grid.Column="1" Style="{StaticResource Card}" Margin="6" Padding="20,16">
+                            <DockPanel>
+                                <Grid DockPanel.Dock="Top" Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Text="{DynamicResource Str.Dashboard.PortfolioTitle}" Style="{StaticResource CardTitle}"/>
+                                        <TextBlock x:Name="InvestmentSummaryCaption" Text="Portföy değeri ve güncel getiri özeti" Foreground="{DynamicResource Theme.TextSecondary}" FontSize="10.5" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Content="{DynamicResource Str.Dashboard.OpenPortfolioBtn}" Style="{StaticResource Fintech.GhostButton}" Click="Investments_Click" Padding="9,3" MinHeight="28" Height="28" FontSize="11"/>
+                                </Grid>
+                                <Grid>
+                                    <Grid x:Name="InvestmentSummaryContent" Visibility="Collapsed">
+                                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                        <!-- Frameless Metric Strip inside Card -->
+                                        <Grid Grid.Row="0" Margin="0,2,0,10">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="1"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,14,0">
+                                                <TextBlock Text="PORTFÖY DEĞERİ" Style="{StaticResource Fintech.StatLabel}"/>
+                                                <TextBlock x:Name="OverviewInvestmentValueText" Text="₺0,00" Foreground="{DynamicResource Theme.TextPrimary}" FontSize="20" FontWeight="Bold" Typography.NumeralAlignment="Tabular" Margin="0,4,0,2" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock x:Name="OverviewInvestmentCurrencyNote" Text="TRY güncel piyasa değeri" Foreground="{DynamicResource Theme.TextSecondary}" FontSize="10" TextTrimming="CharacterEllipsis"/>
+                                            </StackPanel>
+                                            <Border Grid.Column="1" Background="{DynamicResource Theme.BorderSubtle}"/>
+                                            <StackPanel Grid.Column="2" Margin="16,0,0,0">
+                                                <DockPanel>
+                                                    <Border x:Name="OverviewInvestmentReturnPill" DockPanel.Dock="Right" Background="{DynamicResource Theme.IncomeSurface}" CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
+                                                        <TextBlock x:Name="OverviewInvestmentReturnText" Text="0%" Foreground="{DynamicResource Theme.Income}" FontSize="9.5" FontWeight="Bold" Typography.NumeralAlignment="Tabular"/>
+                                                    </Border>
+                                                    <TextBlock Text="KÂR / ZARAR" Style="{StaticResource Fintech.StatLabel}" VerticalAlignment="Center"/>
+                                                </DockPanel>
+                                                <TextBlock x:Name="OverviewInvestmentProfitText" Text="₺0,00" Foreground="{DynamicResource Theme.Income}" FontSize="20" FontWeight="Bold" Typography.NumeralAlignment="Tabular" Margin="0,4,0,2" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock x:Name="OverviewInvestmentBreakdownText" Text="0 varlık" Foreground="{DynamicResource Theme.TextSecondary}" FontSize="10" TextTrimming="CharacterEllipsis"/>
+                                            </StackPanel>
+                                        </Grid>
+                                        <ItemsControl x:Name="InvestmentSummaryList" Grid.Row="1" ItemTemplate="{StaticResource InvestmentSummaryTemplate}" VerticalAlignment="Top"/>
+                                        <Border x:Name="OverviewPortfolioGrowthStrip" Grid.Row="2" BorderBrush="{DynamicResource Theme.BorderSubtle}" BorderThickness="0,1,0,0" Padding="0,8,0,0" Margin="0,8,0,0" Visibility="Collapsed">
+                                            <DockPanel>
+                                                <StackPanel DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,12,0" Width="145">
+                                                    <TextBlock Text="PORTFÖY BÜYÜME İZİ" Style="{StaticResource Fintech.StatLabel}"/>
+                                                    <TextBlock x:Name="OverviewPortfolioGrowthText" Text="—" Foreground="{DynamicResource Theme.AccentHover}" FontSize="11" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                                                </StackPanel>
+                                                <Canvas x:Name="OverviewPortfolioChartCanvas" Height="38" ClipToBounds="True"/>
+                                            </DockPanel>
+                                        </Border>
+                                    </Grid>
+                                    <StackPanel x:Name="InvestmentSummaryEmptyState" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,10">
+                                        <TextBlock x:Name="InvestmentSummaryEmpty" Text="Bu çalışma alanında henüz yatırım kaydı yok." Foreground="{DynamicResource Theme.TextMuted}" FontSize="11.5" TextAlignment="Center" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center"/>
+                                        <Button Content="+ Varlık Ekle" Style="{StaticResource Fintech.GhostButton}" MinHeight="28" Height="28" Padding="10,2" FontSize="11" Foreground="{DynamicResource Theme.AccentHover}" Margin="0,6,0,0" HorizontalAlignment="Center" Click="Investments_Click"/>
+                                    </StackPanel>
+                                </Grid>
+                            </DockPanel>
+                        </Border>
+                    </Grid>
+
+                    <!-- Bento Row 3: Compact Operational Strip (Payments, Goals, Budgets) -->
+                    <Grid Margin="0,0,0,2">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="1*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="1*"/></Grid.ColumnDefinitions>
+
+                        <Border Style="{StaticResource Card}" Margin="6" Padding="18,14">
+                            <DockPanel>
+                                <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Text="{DynamicResource Str.Dashboard.UpcomingPaymentsTitle}" Style="{StaticResource CardTitle}" FontSize="14.5"/>
+                                        <TextBlock x:Name="ReminderSummaryText" Text="Ödeme planı özeti" Foreground="{DynamicResource Theme.TextSecondary}" FontSize="10" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Content="{DynamicResource Str.Dashboard.AllBtn}" Style="{StaticResource Fintech.GhostButton}" Click="PaymentCalendar_Click" Padding="8,2" MinHeight="26" Height="26" FontSize="10.5"/>
+                                </Grid>
+                                <Grid>
+                                    <ItemsControl x:Name="ReminderList" ItemTemplate="{StaticResource ReminderTemplate}"/>
+                                    <TextBlock x:Name="ReminderEmptyText" Text="Yaklaşan veya gecikmiş ödeme yok." Foreground="{DynamicResource Theme.TextMuted}" FontSize="11.5" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,6" Visibility="Collapsed"/>
+                                </Grid>
+                            </DockPanel>
+                        </Border>
+
+                        <Border Grid.Column="1" Style="{StaticResource Card}" Margin="6" Padding="18,14">
+                            <DockPanel>
+                                <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Text="{DynamicResource Str.Dashboard.GoalsTitle}" Style="{StaticResource CardTitle}" FontSize="14.5"/>
+                                        <TextBlock Text="İlerleme ve kalan tutar" Foreground="{DynamicResource Theme.TextSecondary}" FontSize="10" Margin="0,1,0,0"/>
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Content="{DynamicResource Str.Dashboard.AllBtn}" Style="{StaticResource Fintech.GhostButton}" Click="SavingsGoals_Click" Padding="8,2" MinHeight="26" Height="26" FontSize="10.5"/>
+                                </Grid>
+                                <Grid>
+                                    <ItemsControl x:Name="GoalsList" ItemTemplate="{StaticResource GoalTemplate}"/>
+                                    <StackPanel x:Name="GoalsEmptyState" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,6">
+                                        <TextBlock Text="Henüz birikim hedefi yok." Foreground="{DynamicResource Theme.TextMuted}" FontSize="11.5" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Grid>
+                            </DockPanel>
+                        </Border>
+
+                        <Border Grid.Column="2" Style="{StaticResource Card}" Margin="6" Padding="18,14">
+                            <DockPanel>
+                                <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Text="{DynamicResource Str.Dashboard.BudgetsTitle}" Style="{StaticResource CardTitle}" FontSize="14.5"/>
+                                        <TextBlock Text="Bu ay · harcanan / limit" Foreground="{DynamicResource Theme.TextSecondary}" FontSize="10" Margin="0,1,0,0"/>
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Content="{DynamicResource Str.Dashboard.AllBtn}" Style="{StaticResource Fintech.GhostButton}" Click="Budgets_Click" Padding="8,2" MinHeight="26" Height="26" FontSize="10.5"/>
+                                </Grid>
+                                <Grid>
+                                    <ItemsControl x:Name="BudgetSummaryList" ItemTemplate="{StaticResource BudgetSummaryTemplate}"/>
+                                    <TextBlock x:Name="BudgetSummaryEmpty" Text="Bu ay için bütçe yok." Foreground="{DynamicResource Theme.TextMuted}" FontSize="11.5" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,6"/>
+                                </Grid>
+                            </DockPanel>
+                        </Border>
+                    </Grid>
+
+                    <!-- Row 3.5: Akıllı İçgörüler & Gizli Abonelik Keşfi -->
+                    <Border x:Name="DashboardSmartInsightsCard" Visibility="Collapsed" Style="{StaticResource Card}" Margin="6,8,6,4" Padding="18,16">
+                        <DockPanel>
+                            <Grid DockPanel.Dock="Top" Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="{DynamicResource Str.Dashboard.SmartInsightsTitle}" Style="{StaticResource CardTitle}"/>
+                                    <TextBlock x:Name="DashboardSmartInsightsCaption" Text="Harcama anomalileri, gizli abonelik keşfi ve yerel nakit akışı sinyalleri" Foreground="{DynamicResource Theme.TextSecondary}" FontSize="10.5" Margin="0,2,0,0"/>
+                                </StackPanel>
+                                <Button Grid.Column="1" Content="{DynamicResource Str.Dashboard.OpenReportsBtn}" Style="{StaticResource Fintech.SecondaryButton}" Click="Reports_Click" Padding="11,4" MinHeight="30" Height="30" FontSize="11"/>
+                            </Grid>
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="1.2*"/><ColumnDefinition Width="10"/><ColumnDefinition Width="1*"/></Grid.ColumnDefinitions>
+                                <ItemsControl x:Name="DashboardSmartCardsList" Grid.Column="0">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="{DynamicResource Theme.SurfaceSecondary}" BorderBrush="{Binding AccentBrush}" BorderThickness="2,0,0,0" CornerRadius="0,6,6,0" Padding="12,9" Margin="0,4">
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Title}" Foreground="{DynamicResource Theme.TextPrimary}" FontSize="11.5" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                                    <TextBlock Text="{Binding Detail}" Foreground="{DynamicResource Theme.TextSecondary}" FontSize="10.5" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <StackPanel Grid.Column="2">
+                                    <ItemsControl x:Name="DashboardDiscoveredSubsList">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Background="Transparent" BorderBrush="{DynamicResource Theme.GridRowBorder}" BorderThickness="0,0,0,1" Padding="4,9">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                        <StackPanel Margin="0,0,8,0">
+                                                            <TextBlock Text="{Binding Title}" Foreground="{DynamicResource Theme.TextPrimary}" FontSize="11.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                            <TextBlock Text="{Binding Detail}" Foreground="{DynamicResource Theme.TextSecondary}" FontSize="10.5" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                                                        </StackPanel>
+                                                        <Button Grid.Column="1" Content="Düzenli Plana Dönüştür" Tag="{Binding Subscription}" Style="{StaticResource Fintech.SecondaryButton}" MinHeight="28" Height="28" Padding="9,3" FontSize="10.5" VerticalAlignment="Center" Click="DashboardConvertSubscription_Click"/>
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBlock x:Name="DashboardNoSubsText" Text="Düzenli planlar dışında tespit edilmiş abonelik yok." Foreground="{DynamicResource Theme.TextMuted}" FontSize="11" Margin="4,6" TextWrapping="Wrap" Visibility="Collapsed"/>
+                                </StackPanel>
+                            </Grid>
+                        </DockPanel>
+                    </Border>
+
+                    <TextBlock x:Name="StatusText" Text="" Foreground="{DynamicResource Theme.TextMuted}" Margin="8,6,8,0" FontSize="10.5"/>
+                </StackPanel>
+            </ScrollViewer>
+
+            <ContentControl x:Name="TransactionsPage" Grid.Row="1" Visibility="Collapsed"/>
+            <ContentControl x:Name="AccountsPage" Grid.Row="1" Visibility="Collapsed"/>
+            <ContentControl x:Name="LoansPage" Grid.Row="1" Visibility="Collapsed"/>
+            <ContentControl x:Name="InvestmentsPage" Grid.Row="1" Visibility="Collapsed"/>
+            <ContentControl x:Name="BudgetsPage" Grid.Row="1" Visibility="Collapsed"/>
+            <ContentControl x:Name="SavingsGoalsPage" Grid.Row="1" Visibility="Collapsed"/>
+            <ContentControl x:Name="ReportsPage" Grid.Row="1" Visibility="Collapsed"/>
+            <ContentControl x:Name="RecurringPlansPage" Grid.Row="1" Visibility="Collapsed"/>
+            <ContentControl x:Name="PaymentCalendarPage" Grid.Row="1" Visibility="Collapsed"/>
+            <ContentControl x:Name="SettingsPage" Grid.Row="1" Visibility="Collapsed"/>
+        </Grid>
+
+        <!-- Full-Window Glass Application Lock Overlay -->
+        <Grid x:Name="LockScreenOverlay" Grid.ColumnSpan="2" Panel.ZIndex="999" Background="{DynamicResource Theme.OverlayBg}" Visibility="Collapsed">
+            <Border Style="{StaticResource Fintech.DialogCard}" Width="430" Padding="28,26" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel>
+                    <Border Width="52" Height="52" CornerRadius="16" Background="{DynamicResource Theme.InfoSurface}" BorderBrush="{DynamicResource Theme.PopupBorder}" BorderThickness="1" HorizontalAlignment="Center" Margin="0,0,0,14">
+                        <Viewbox Width="24" Height="24">
+                            <Canvas Width="24" Height="24">
+                                <Path Data="{StaticResource Icon.Lock}" Stroke="{DynamicResource Theme.AccentPrimary}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                            </Canvas>
+                        </Viewbox>
+                    </Border>
+                    <TextBlock Text="Uygulama Kilitli" Foreground="{DynamicResource Theme.TextPrimary}" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center"/>
+                    <TextBlock Text="Finansal verilerinize erişmek için yerel PIN veya parolanızı girin." Foreground="{DynamicResource Theme.TextSecondary}" FontSize="12" TextAlignment="Center" TextWrapping="Wrap" Margin="0,6,0,18"/>
+
+                    <TextBlock Text="PIN / PAROLA" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource Theme.TextMuted}" Margin="1,0,0,5"/>
+                    <Border Background="{DynamicResource Theme.InputBg}" BorderBrush="{DynamicResource Theme.InputBorder}" BorderThickness="1" CornerRadius="12" Padding="12,0" Height="44">
+                        <PasswordBox x:Name="LockPasswordBox" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource Theme.TextPrimary}"
+                                     CaretBrush="{DynamicResource Theme.AccentPrimary}" FontSize="15" VerticalContentAlignment="Center"
+                                     KeyDown="LockPasswordBox_KeyDown" AutomationProperties.Name="Uygulama kilidi parolası"/>
+                    </Border>
+
+                    <TextBlock x:Name="LockErrorText" Text="" Foreground="{DynamicResource Theme.Expense}" FontSize="11.5" TextWrapping="Wrap" Margin="2,10,2,0" Visibility="Collapsed"/>
+
+                    <Button x:Name="UnlockButton" Content="Kilidi Aç" Style="{StaticResource Fintech.PrimaryButton}" Height="40" Margin="0,16,0,0" Click="UnlockButton_Click"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

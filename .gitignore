@@ -1,0 +1,52 @@
+# Build outputs
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+[Aa]rtifacts/
+dist/
+out/
+
+# Visual Studio and IDE user state
+.vs/
+.agents/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+.idea/
+.vscode/
+
+# NuGet / generated files
+*.nupkg
+*.snupkg
+project.lock.json
+project.fragment.lock.json
+
+# Test results and coverage
+TestResults/
+*.trx
+coverage.*
+PersonalFinanceTracker-VisualReview/
+
+# Local databases, backups, attachments, and encrypted archives
+Backups/
+Attachments/
+*.db
+*.db3
+*.sqlite
+*.sqlite3
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+*.pftbak
+*.tmp
+*.log
+
+# OS-generated files
+.DS_Store
+Thumbs.db
+Desktop.ini

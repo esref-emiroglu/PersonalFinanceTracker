@@ -1,0 +1,108 @@
+<UserControl x:Class="PersonalFinanceTracker.Wpf.RecurringPlansView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="{DynamicResource Theme.Background}" Foreground="{DynamicResource Theme.Text}"
+             FontFamily="Segoe UI Variable Display, Segoe UI" UseLayoutRounding="True" SnapsToDevicePixels="True">
+    <Grid Margin="24,20,24,24">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+
+        <Grid Margin="6,0,6,18">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*" MinWidth="0"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <StackPanel Margin="0,0,12,0">
+                <TextBlock Text="{DynamicResource Str.Recurring.Title}" Style="{StaticResource Fintech.PageTitle}"/>
+                <TextBlock Text="Tekrarlayan gelir ve gider planlarınızı yönetin" Foreground="{DynamicResource Theme.TextSecondary}" FontSize="12.5" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <Button x:Name="PostDuePlansButton" Content="Vadesi Gelenleri İşle" Style="{StaticResource Fintech.SecondaryButton}" MinHeight="38" Height="38" Padding="14,6" Margin="0,0,8,0" Click="PostDuePlans_Click"/>
+                <Button x:Name="NewPlanButton" Style="{StaticResource Fintech.PrimaryButton}" MinWidth="136" Click="NewPlan_Click">
+                    <StackPanel Orientation="Horizontal">
+                        <Viewbox Width="13" Height="13" Margin="0,0,7,0"><Canvas Width="24" Height="24"><Path Data="{StaticResource Icon.Plus}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Canvas></Viewbox>
+                        <TextBlock Text="Yeni Plan" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <UniformGrid Grid.Row="1" Columns="3" Margin="0,0,0,12">
+            <Border Style="{StaticResource Fintech.KpiCard}" Padding="18,15">
+                <StackPanel>
+                    <TextBlock Text="AKTİF PLAN" Style="{StaticResource Fintech.StatLabel}"/>
+                    <TextBlock x:Name="ActiveCountText" Text="0" FontSize="22" FontWeight="SemiBold" Margin="0,6,0,0" Typography.NumeralAlignment="Tabular"/>
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Fintech.KpiCard}" Padding="18,15">
+                <StackPanel>
+                    <TextBlock Text="AYLIK PLANLANAN GELİR" Style="{StaticResource Fintech.StatLabel}"/>
+                    <TextBlock x:Name="MonthlyIncomeText" Text="₺0,00" Foreground="{DynamicResource Theme.Income}" FontSize="21" FontWeight="SemiBold" Margin="0,6,0,0" Typography.NumeralAlignment="Tabular"/>
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Fintech.KpiCard}" Padding="18,15">
+                <StackPanel>
+                    <TextBlock Text="AYLIK PLANLANAN GİDER" Style="{StaticResource Fintech.StatLabel}"/>
+                    <TextBlock x:Name="MonthlyExpenseText" Text="₺0,00" Foreground="{DynamicResource Theme.Expense}" FontSize="21" FontWeight="SemiBold" Margin="0,6,0,0" Typography.NumeralAlignment="Tabular"/>
+                </StackPanel>
+            </Border>
+        </UniformGrid>
+
+        <Border Grid.Row="2" Style="{StaticResource Fintech.Card}" Margin="6,0" Padding="10" VerticalAlignment="Top" HorizontalAlignment="Stretch">
+            <Grid>
+                <DataGrid x:Name="PlansGrid" Style="{StaticResource Fintech.DataGrid}" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" HeadersVisibility="Column" GridLinesVisibility="None" BorderThickness="0" CanUserResizeRows="False" RowHeight="50" ColumnHeaderHeight="40">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="PLAN ADI" Binding="{Binding Name}" Width="1.45*" MinWidth="135"/>
+                        <DataGridTemplateColumn Header="TÜR" Width="88" MinWidth="80">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Border x:Name="TypePill" CornerRadius="6" Padding="9,3" HorizontalAlignment="Left" Background="{DynamicResource Theme.IncomeSurface}">
+                                        <TextBlock x:Name="TypeLabel" Text="{Binding Type}" Foreground="{DynamicResource Theme.Income}" FontSize="11" FontWeight="Bold"/>
+                                    </Border>
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding Type}" Value="Gider">
+                                            <Setter TargetName="TypePill" Property="Background" Value="{DynamicResource Theme.ExpenseSurface}"/>
+                                            <Setter TargetName="TypeLabel" Property="Foreground" Value="{DynamicResource Theme.Expense}"/>
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="KATEGORİ" Binding="{Binding Category}" Width="1*" MinWidth="105"/>
+                        <DataGridTextColumn Header="TUTAR" Binding="{Binding AmountDisplay}" Width="125" MinWidth="115"/>
+                        <DataGridTextColumn Header="SIKLIK" Binding="{Binding FrequencyLabel}" Width="92" MinWidth="85"/>
+                        <DataGridTextColumn Header="SONRAKİ TARİH" Binding="{Binding NextDateDisplay}" Width="125" MinWidth="120"/>
+                        <DataGridTemplateColumn Header="DURUM" Width="108" MinWidth="100">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Border x:Name="StatusPill" Background="{DynamicResource Theme.IncomeSurface}" CornerRadius="6" Padding="9,4" HorizontalAlignment="Left">
+                                        <TextBlock x:Name="StatusLabel" Text="{Binding StatusLabel}" Foreground="{DynamicResource Theme.Success}" FontSize="11" FontWeight="SemiBold"/>
+                                    </Border>
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding StatusLabel}" Value="Duraklatıldı">
+                                            <Setter TargetName="StatusPill" Property="Background" Value="{DynamicResource Theme.WarningSurface}"/>
+                                            <Setter TargetName="StatusLabel" Property="Foreground" Value="{DynamicResource Theme.Warning}"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding StatusLabel}" Value="İptal edildi">
+                                            <Setter TargetName="StatusPill" Property="Background" Value="#1A2233"/>
+                                            <Setter TargetName="StatusLabel" Property="Foreground" Value="{DynamicResource Theme.TextMuted}"/>
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="AKSİYON" Width="140" MinWidth="140">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                        <Button Content="✎" Tag="{Binding}" IsEnabled="{Binding CanEdit}" Style="{StaticResource Fintech.IconButton}" Background="{DynamicResource Theme.InnerPanelBg}" Width="34" Height="32" MinWidth="34" MinHeight="32" Margin="0,0,4,0" Foreground="{DynamicResource Theme.TextSecondary}" ToolTip="Planı düzenle" AutomationProperties.Name="Planı düzenle" Click="EditRow_Click"/>
+                                        <Button Content="{Binding PauseLabel}" Tag="{Binding}" IsEnabled="{Binding CanPauseResume}" Style="{StaticResource Fintech.IconButton}" Background="{DynamicResource Theme.WarningSurface}" Width="34" Height="32" MinWidth="34" MinHeight="32" Margin="0,0,4,0" Foreground="{DynamicResource Theme.Warning}" ToolTip="{Binding PauseToolTip}" AutomationProperties.Name="{Binding PauseToolTip}" Click="PauseRow_Click"/>
+                                        <Button Content="×" Tag="{Binding}" IsEnabled="{Binding CanCancel}" Style="{StaticResource Fintech.IconButton}" Background="{DynamicResource Theme.ExpenseSurface}" Width="34" Height="32" MinWidth="34" MinHeight="32" Foreground="{DynamicResource Theme.Danger}" ToolTip="Planı iptal et" AutomationProperties.Name="Planı iptal et" Click="CancelRow_Click"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+                <TextBlock x:Name="EmptyText" Text="Henüz düzenli işlem planı yok. İlk planınızı oluşturarak ödeme takvimini hazırlayın." Foreground="{DynamicResource Theme.TextMuted}" TextAlignment="Center" TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="420" Visibility="Collapsed" IsHitTestVisible="False"/>
+            </Grid>
+        </Border>
+        <TextBlock x:Name="StatusText" Grid.Row="3" Foreground="{DynamicResource Theme.TextMuted}" FontSize="11" Margin="8,11,8,0" TextWrapping="Wrap"/>
+    </Grid>
+</UserControl>

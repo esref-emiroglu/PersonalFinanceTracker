@@ -1,0 +1,109 @@
+<Window x:Class="PersonalFinanceTracker.Wpf.InvestmentTransactionEntryWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Yatırım İşlemi Kaydet" Width="570" SizeToContent="Height" MinWidth="480" MinHeight="520"
+        WindowStartupLocation="CenterOwner" WindowStyle="None" ResizeMode="CanResize"
+        AllowsTransparency="True" Background="Transparent" ShowInTaskbar="False"
+        FontFamily="Segoe UI Variable Display, Segoe UI" Foreground="{DynamicResource Theme.Text}" Language="tr-TR">
+    <Window.Resources>
+        <Style x:Key="FormLabel" TargetType="TextBlock" BasedOn="{StaticResource Fintech.FormLabel}"/>
+    </Window.Resources>
+
+    <Border Style="{StaticResource Fintech.DialogCard}">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- Draggable Header -->
+            <Grid Grid.Row="0" Margin="0,0,0,16" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown" HorizontalAlignment="Stretch">
+                <StackPanel>
+                    <TextBlock x:Name="DialogTitle" Text="Yatırım işlemi kaydet" FontSize="22" FontWeight="Bold"/>
+                    <TextBlock x:Name="DialogSubtitle" Text="Alım, satım veya temettü işlemi kaydedin" Foreground="{DynamicResource Theme.TextSecondary}" FontSize="12" Margin="0,4,38,0" TextWrapping="Wrap"/>
+                </StackPanel>
+                <Button Width="34" Height="34" MinHeight="34" Style="{StaticResource Fintech.IconButton}" HorizontalAlignment="Right" VerticalAlignment="Top" Background="#152036" Click="Cancel_Click" ToolTip="Kapat">
+                    <Viewbox Width="14" Height="14"><Canvas Width="24" Height="24"><Path Data="{StaticResource Icon.Close}" Stroke="{DynamicResource Theme.TextSecondary}" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Canvas></Viewbox>
+                </Button>
+            </Grid>
+
+            <!-- Form Body -->
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="False" Focusable="False">
+                <StackPanel>
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="1*"/><ColumnDefinition Width="10"/><ColumnDefinition Width="1*"/></Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="İŞLEM TÜRÜ" Style="{StaticResource FormLabel}"/>
+                            <ComboBox x:Name="TransactionTypeBox" Style="{StaticResource Fintech.ComboBox}" Height="42" SelectionChanged="TransactionType_Changed"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="İŞLEM TARİHİ" Style="{StaticResource FormLabel}"/>
+                            <DatePicker x:Name="TransactionDateBox" Style="{StaticResource Fintech.DatePicker}"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Buy / Sell Fields -->
+                    <Grid x:Name="TradeFieldsGrid" Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="10"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="ADET / MİKTAR" Style="{StaticResource FormLabel}"/>
+                            <TextBox x:Name="QuantityBox" Style="{StaticResource Fintech.TextBox}" TextChanged="NumericInput_Changed" ToolTip="Örnek: 25 veya 0,5"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="BİRİM FİYAT" Style="{StaticResource FormLabel}"/>
+                            <TextBox x:Name="UnitPriceBox" Style="{StaticResource Fintech.TextBox}" TextChanged="NumericInput_Changed" ToolTip="Örnek: 315,50"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Dividend Field -->
+                    <StackPanel x:Name="DividendFieldsPanel" Visibility="Collapsed" Margin="0,0,0,12">
+                        <TextBlock Text="BRÜT TEMETTÜ TUTARI" Style="{StaticResource FormLabel}"/>
+                        <TextBox x:Name="GrossDividendBox" Style="{StaticResource Fintech.TextBox}" TextChanged="NumericInput_Changed" ToolTip="Örnek: 1250,00"/>
+                    </StackPanel>
+
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="0.9*"/><ColumnDefinition Width="10"/><ColumnDefinition Width="1.35*"/></Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <TextBlock x:Name="FeeLabelText" Text="KOMİSYON / MASRAF" Style="{StaticResource FormLabel}"/>
+                            <TextBox x:Name="FeeBox" Style="{StaticResource Fintech.TextBox}" Text="0" TextChanged="NumericInput_Changed" ToolTip="Komisyon veya stopaj kesintisi"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock x:Name="AccountLabelText" Text="HESAP BAĞLANTISI (İSTEĞE BAĞLI)" Style="{StaticResource FormLabel}"/>
+                            <ComboBox x:Name="AccountBox" Style="{StaticResource Fintech.ComboBox}" Height="42"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Live Calculation Preview Strip -->
+                    <Border Background="#121C30" BorderBrush="#24375C" BorderThickness="1" CornerRadius="14" Padding="14,11" Margin="0,0,0,12">
+                        <UniformGrid Columns="3">
+                            <StackPanel>
+                                <TextBlock x:Name="PreviewCashFlowLabel" Text="HESAP ÇIKIŞI" Foreground="{DynamicResource Theme.TextMuted}" FontSize="9" FontWeight="Bold"/>
+                                <TextBlock x:Name="PreviewCashFlowText" Text="—" Foreground="{DynamicResource Theme.TextPrimary}" FontSize="14" FontWeight="Bold" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                            <StackPanel>
+                                <TextBlock Text="YENİ POZİSYON" Foreground="{DynamicResource Theme.TextMuted}" FontSize="9" FontWeight="Bold"/>
+                                <TextBlock x:Name="PreviewPositionText" Text="—" Foreground="{DynamicResource Theme.ElectricBlue}" FontSize="14" FontWeight="Bold" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                            <StackPanel>
+                                <TextBlock x:Name="PreviewRealizedLabel" Text="YENİ ORT. MALİYET" Foreground="{DynamicResource Theme.TextMuted}" FontSize="9" FontWeight="Bold"/>
+                                <TextBlock x:Name="PreviewRealizedText" Text="—" Foreground="{DynamicResource Theme.TextSecondary}" FontSize="13.5" FontWeight="Bold" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </UniformGrid>
+                    </Border>
+
+                    <TextBlock Text="NOT (İSTEĞE BAĞLI)" Style="{StaticResource FormLabel}"/>
+                    <TextBox x:Name="NotesBox" Style="{StaticResource Fintech.TextBox}" MaxLength="300" Margin="0,0,0,6" ToolTip="Aracı kurum, işlem referansı veya not"/>
+
+                    <TextBlock x:Name="ErrorText" Foreground="{DynamicResource Theme.Expense}" FontSize="11.5" TextWrapping="Wrap" Margin="2,6,0,0" Visibility="Collapsed"/>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Action Buttons -->
+            <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+                <Button x:Name="CancelButton" Content="Vazgeç" Style="{StaticResource Fintech.SecondaryButton}" Click="Cancel_Click"/>
+                <Button x:Name="SaveButton" Content="Alım Kaydet" Style="{StaticResource Fintech.PrimaryButton}" Margin="10,0,0,0" Click="Save_Click"/>
+            </StackPanel>
+        </Grid>
+    </Border>
+</Window>

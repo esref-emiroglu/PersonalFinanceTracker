@@ -1,0 +1,160 @@
+<UserControl x:Class="PersonalFinanceTracker.Wpf.Controls.ProMarketChartControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="Transparent"
+             Foreground="{DynamicResource Theme.Text}"
+             FontFamily="Segoe UI Variable Display, Segoe UI"
+             UseLayoutRounding="True"
+             SnapsToDevicePixels="True">
+    <UserControl.Resources>
+        <Style x:Key="ChartSegmentedToggle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource Theme.TextSecondary}"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="MinHeight" Value="24"/>
+            <Setter Property="Height" Value="24"/>
+            <Setter Property="Padding" Value="7,2"/>
+            <Setter Property="FontSize" Value="10.5"/>
+            <Setter Property="FontWeight" Value="Medium"/>
+            <Setter Property="Margin" Value="0,0,2,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="5"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Theme.HoverSurface}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource Theme.TextPrimary}"/>
+                            </Trigger>
+                            <Trigger Property="Tag" Value="Active">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Theme.ChartToggleActiveBg}"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Theme.ChartToggleActiveBorder}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource Theme.TextPrimary}"/>
+                                <Setter Property="FontWeight" Value="SemiBold"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.4"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="IndicatorChipToggle" TargetType="Button" BasedOn="{StaticResource ChartSegmentedToggle}">
+            <Setter Property="MinHeight" Value="22"/>
+            <Setter Property="Height" Value="22"/>
+            <Setter Property="Padding" Value="7,1"/>
+            <Setter Property="FontSize" Value="10"/>
+            <Setter Property="Margin" Value="0,0,4,0"/>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Row 0: Single-Row Timeframes (Left) + Chart Mode & Zoom (Right) -->
+        <Grid Grid.Row="0" Margin="0,0,0,4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button x:Name="Tf1GButton" Content="1G" Style="{StaticResource ChartSegmentedToggle}" CommandParameter="1G" Click="TimeframeButton_Click"/>
+                <Button x:Name="Tf1HButton" Content="1H" Style="{StaticResource ChartSegmentedToggle}" CommandParameter="1H" Click="TimeframeButton_Click"/>
+                <Button x:Name="Tf1AButton" Content="1A" Style="{StaticResource ChartSegmentedToggle}" CommandParameter="1A" Click="TimeframeButton_Click"/>
+                <Button x:Name="Tf3AButton" Content="3A" Style="{StaticResource ChartSegmentedToggle}" CommandParameter="3A" Click="TimeframeButton_Click" Tag="Active"/>
+                <Button x:Name="Tf1YButton" Content="1Y" Style="{StaticResource ChartSegmentedToggle}" CommandParameter="1Y" Click="TimeframeButton_Click" Margin="0"/>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
+                <Button x:Name="CandleModeButton" Content="{DynamicResource Str.ProChart.CandleMode}" Style="{StaticResource ChartSegmentedToggle}" Tag="Active" Click="CandleMode_Click" ToolTip="Mum (Candlestick) görünümü"/>
+                <Button x:Name="AreaModeButton" Content="{DynamicResource Str.ProChart.AreaMode}" Style="{StaticResource ChartSegmentedToggle}" Margin="0,0,6,0" Click="AreaMode_Click" ToolTip="Alan / Çizgi görünümü"/>
+                <Border Width="1" Height="14" Background="{DynamicResource Theme.BorderSubtle}" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                <Button x:Name="ZoomInButton" Content="+" Style="{StaticResource ChartSegmentedToggle}" Width="22" Padding="0" Click="ZoomIn_Click" ToolTip="Yakınlaştır"/>
+                <Button x:Name="ZoomOutButton" Content="−" Style="{StaticResource ChartSegmentedToggle}" Width="22" Padding="0" Click="ZoomOut_Click" ToolTip="Uzaklaştır"/>
+                <Button x:Name="ResetZoomButton" Content="{DynamicResource Str.ProChart.Reset}" Style="{StaticResource ChartSegmentedToggle}" Margin="0" Padding="7,2" Click="ResetZoom_Click" ToolTip="Yakınlaştırmayı sıfırla (veya grafiğe çift tıklayın)"/>
+            </StackPanel>
+        </Grid>
+
+        <!-- Row 1: Calm Technical Indicator Strip (with 6px colored dots) -->
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,5" VerticalAlignment="Center">
+            <Button x:Name="Ma20Button" Style="{StaticResource IndicatorChipToggle}" Click="Ma20Toggle_Click" ToolTip="20 periyot basit hareketli ortalama">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Ellipse x:Name="Ma20Dot" Width="6" Height="6" Fill="#F59E0B" Margin="0,0,5,0" VerticalAlignment="Center" Opacity="0.45"/>
+                    <TextBlock Text="MA20" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+            <Button x:Name="Ma50Button" Style="{StaticResource IndicatorChipToggle}" Click="Ma50Toggle_Click" ToolTip="50 periyot basit hareketli ortalama">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Ellipse x:Name="Ma50Dot" Width="6" Height="6" Fill="#60A5FA" Margin="0,0,5,0" VerticalAlignment="Center" Opacity="0.45"/>
+                    <TextBlock Text="MA50" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+            <Button x:Name="Ema20Button" Style="{StaticResource IndicatorChipToggle}" Click="Ema20Toggle_Click" ToolTip="20 periyot üssel hareketli ortalama (EMA)">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Ellipse x:Name="Ema20Dot" Width="6" Height="6" Fill="#C084FC" Margin="0,0,5,0" VerticalAlignment="Center" Opacity="0.45"/>
+                    <TextBlock Text="EMA20" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+            <Button x:Name="VolumeToggleButton" Style="{StaticResource IndicatorChipToggle}" Tag="Active" Margin="0" Click="VolumeToggle_Click" ToolTip="Hacim çubuklarını göster / gizle">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Ellipse x:Name="VolumeDot" Width="6" Height="6" Fill="#34D399" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                    <TextBlock Text="{DynamicResource Str.ProChart.Volume}" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+        </StackPanel>
+
+        <!-- Row 2: Live OHLCV Strip with Explicit Labels -->
+        <Border Grid.Row="2" Background="{DynamicResource Theme.InnerPanelBg}" BorderBrush="{DynamicResource Theme.BorderSubtle}" BorderThickness="1" CornerRadius="6" Padding="9,4" Margin="0,0,0,5">
+            <WrapPanel VerticalAlignment="Center">
+                <TextBlock x:Name="ReadoutDateText" Text="—" Foreground="{DynamicResource Theme.TextSecondary}" FontSize="10.5" FontWeight="SemiBold" Margin="0,0,10,0" Typography.NumeralAlignment="Tabular"/>
+                <TextBlock Text="{DynamicResource Str.ProChart.Open}" Foreground="{DynamicResource Theme.TextMuted}" FontSize="10.5" Margin="0,0,3,0"/>
+                <TextBlock x:Name="ReadoutOpenText" Text="—" Foreground="{DynamicResource Theme.TextPrimary}" FontSize="10.5" FontWeight="SemiBold" Margin="0,0,9,0" Typography.NumeralAlignment="Tabular"/>
+                <TextBlock Text="{DynamicResource Str.ProChart.High}" Foreground="{DynamicResource Theme.TextMuted}" FontSize="10.5" Margin="0,0,3,0"/>
+                <TextBlock x:Name="ReadoutHighText" Text="—" Foreground="{DynamicResource Theme.Income}" FontSize="10.5" FontWeight="SemiBold" Margin="0,0,9,0" Typography.NumeralAlignment="Tabular"/>
+                <TextBlock Text="{DynamicResource Str.ProChart.Low}" Foreground="{DynamicResource Theme.TextMuted}" FontSize="10.5" Margin="0,0,3,0"/>
+                <TextBlock x:Name="ReadoutLowText" Text="—" Foreground="{DynamicResource Theme.Expense}" FontSize="10.5" FontWeight="SemiBold" Margin="0,0,9,0" Typography.NumeralAlignment="Tabular"/>
+                <TextBlock Text="{DynamicResource Str.ProChart.Close}" Foreground="{DynamicResource Theme.TextMuted}" FontSize="10.5" Margin="0,0,3,0"/>
+                <TextBlock x:Name="ReadoutCloseText" Text="—" Foreground="{DynamicResource Theme.TextPrimary}" FontSize="10.5" FontWeight="Bold" Margin="0,0,8,0" Typography.NumeralAlignment="Tabular"/>
+                <TextBlock x:Name="ReadoutChangeText" Text="" Foreground="{DynamicResource Theme.Income}" FontSize="10.5" FontWeight="SemiBold" Margin="0,0,10,0" Typography.NumeralAlignment="Tabular"/>
+                <TextBlock x:Name="ReadoutVolumeLabel" Text="{DynamicResource Str.ProChart.Vol}" Foreground="{DynamicResource Theme.TextMuted}" FontSize="10.5" Margin="0,0,3,0"/>
+                <TextBlock x:Name="ReadoutVolumeText" Text="—" Foreground="{DynamicResource Theme.TextSecondary}" FontSize="10.5" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"/>
+            </WrapPanel>
+        </Border>
+
+        <!-- Row 3: High-Performance DrawingVisual Chart Surface -->
+        <Grid x:Name="PlotContainer" Grid.Row="3" MinHeight="185" Background="Transparent" ClipToBounds="True"
+              SizeChanged="PlotContainer_SizeChanged"
+              MouseMove="PlotContainer_MouseMove"
+              MouseLeave="PlotContainer_MouseLeave"
+              MouseWheel="PlotContainer_MouseWheel"
+              MouseLeftButtonDown="PlotContainer_MouseLeftButtonDown"
+              MouseLeftButtonUp="PlotContainer_MouseLeftButtonUp">
+            <TextBlock x:Name="EmptyStateText"
+                       Text="{DynamicResource Str.AssetDrawer.NoHistory}"
+                       Foreground="{DynamicResource Theme.TextMuted}"
+                       FontSize="11.5"
+                       TextAlignment="Center"
+                       TextWrapping="Wrap"
+                       MaxWidth="340"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center"
+                       Visibility="Collapsed"/>
+        </Grid>
+    </Grid>
+</UserControl>
