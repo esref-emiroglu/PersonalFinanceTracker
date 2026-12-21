@@ -11,7 +11,28 @@ internal sealed class TcmbAndMetalsProvider
 
     private static readonly HashSet<string> GoldSymbols = new(StringComparer.OrdinalIgnoreCase)
     {
-        "GAU", "GAUTRY", "XAU_TRY", "XAUTRY", "ALTIN", "GRAM", "XAU"
+        "GAU", "GAUTRY", "XAU_TRY", "XAUTRY", "ALTIN", "GRAM", "XAU",
+        "CEYREK_ALTIN", "YARIM_ALTIN", "TAM_ALTIN", "CUMHURIYET_ALTINI"
+    };
+
+    private static readonly Dictionary<string, (decimal GramMultiplier, string Label)> TurkishGoldCoins = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["CEYREK_ALTIN"] = (1.6065m, "Çeyrek Altın"),
+        ["YARIM_ALTIN"] = (3.2130m, "Yarım Altın"),
+        ["TAM_ALTIN"] = (6.4260m, "Tam Altın"),
+        ["CUMHURIYET_ALTINI"] = (6.6140m, "Cumhuriyet Altını")
+    };
+
+    private static readonly Dictionary<string, string> DirectUsdCommodities = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["GC=F"] = "Ons Altın (USD)",
+        ["SI=F"] = "Ons Gümüş (USD)",
+        ["PL=F"] = "Platin (USD)",
+        ["PA=F"] = "Paladyum (USD)",
+        ["BZ=F"] = "Brent Petrol (USD)",
+        ["CL=F"] = "WTI Petrol (USD)",
+        ["NG=F"] = "Doğalgaz (USD)",
+        ["HG=F"] = "Bakır (USD)"
     };
 
     private static readonly HashSet<string> SilverSymbols = new(StringComparer.OrdinalIgnoreCase)
@@ -149,6 +170,58 @@ internal sealed class TcmbAndMetalsProvider
     {
         var sym = (symbol ?? string.Empty).Trim().ToUpperInvariant();
         var cur = string.IsNullOrWhiteSpace(currencyCode) ? "TRY" : currencyCode.Trim().ToUpperInvariant();
+
+        // Special support for DXY (US Dollar Index) & FX cross pairs (e.g., EUR/USD, GBP/USD)
+        if (sym is "DXY" or "DX-Y.NYB")
+        {
+            var dxySnap = isIntraday
+                ? await _yahoo.FetchIntradayRawChartAsync("DX-Y.NYB", "DXY", cancellationToken).ConfigureAwait(false)
+                : await _yahoo.FetchRawChartSnapshotAsync("DX-Y.NYB", "DXY", historyDays, cancellationToken).ConfigureAwait(false);
+            return dxySnap is { Quote.Price: > 0m }
+                ? dxySnap with { Quote = dxySnap.Quote with { CurrencyCode = "USD", ResolvedName = "ABD Dolar Endeksi (DXY)" } }
+                : null;
+        }
+
+        if (sym.Contains('/', StringComparison.Ordinal) || (sym.Length == 6 && sym.All(char.IsAsciiLetter)))
+        {
+            var parts = sym.Contains('/', StringComparison.Ordinal)
+                ? sym.Split('/', 2, StringSplitOptions.TrimEntries)
+                : [sym[..3], sym[3..]];
+            if (parts.Length == 2 && parts[0].Length == 3 && parts[1].Length == 3)
+            {
+                var baseFx = parts[0].ToUpperInvariant();
+                var quoteFx = parts[1].ToUpperInvariant();
+                var logical = $"{baseFx}/{quoteFx}";
+                var pairSnap = isIntraday
+                    ? await _yahoo.FetchIntradayRawChartAsync($"{baseFx}{quoteFx}=X", logical, cancellationToken).ConfigureAwait(false)
+                    : await _yahoo.FetchRawChartSnapshotAsync($"{baseFx}{quoteFx}=X", logical, historyDays, cancellationToken).ConfigureAwait(false);
+                if (pairSnap is { Quote.Price: > 0m })
+                {
+                    return pairSnap with { Quote = pairSnap.Quote with { CurrencyCode = quoteFx, ResolvedName = $"{baseFx} / {quoteFx}" } };
+                }
+
+                // Fallback to Frankfurter ECB cross-rate
+                try
+                {
+                    var fxRates = await FetchExchangeRatesAsync([baseFx], quoteFx, cancellationToken).ConfigureAwait(false);
+                    var hit = fxRates.FirstOrDefault();
+                    if (hit is { Rate: > 0m })
+                    {
+                        var pairQuote = new MarketPriceQuote(logical, quoteFx, decimal.Round(hit.Rate, 4), hit.Source, _utcNow(), null, null, "Günlük", $"{baseFx} / {quoteFx}");
+                        return new MarketAssetSnapshot(pairQuote, [], HasOhlc: false, IsIntraday: false);
+                    }
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch
+                {
+                    return null;
+                }
+            }
+        }
+
         if (sym.Length != 3 || !sym.All(char.IsAsciiLetter))
             return null;
 
@@ -253,9 +326,8 @@ internal sealed class TcmbAndMetalsProvider
         var sym = (symbol ?? string.Empty).Trim().ToUpperInvariant();
         var cur = string.IsNullOrWhiteSpace(currencyCode) ? "TRY" : currencyCode.Trim().ToUpperInvariant();
 
-        if (sym is "GC=F" or "SI=F")
+        if (DirectUsdCommodities.TryGetValue(sym, out var commodityLabel))
         {
-            var ozLabel = sym == "GC=F" ? "Ons Altın (USD)" : "Ons Gümüş (USD)";
             var directOz = isIntraday
                 ? await _yahoo.FetchIntradayRawChartAsync(sym, sym, cancellationToken).ConfigureAwait(false)
                 : await _yahoo.FetchRawChartSnapshotAsync(sym, sym, historyDays, cancellationToken).ConfigureAwait(false);
@@ -267,14 +339,21 @@ internal sealed class TcmbAndMetalsProvider
                 Quote = directOz.Quote with
                 {
                     CurrencyCode = "USD",
-                    ResolvedName = string.IsNullOrWhiteSpace(directOz.Quote.ResolvedName) ? ozLabel : ozLabel
+                    ResolvedName = commodityLabel
                 }
             };
         }
 
         string yahooMetalTicker;
         string displayName;
-        if (GoldSymbols.Contains(sym))
+        var gramMultiplier = 1m;
+        if (TurkishGoldCoins.TryGetValue(sym, out var coin))
+        {
+            yahooMetalTicker = "GC=F";
+            gramMultiplier = coin.GramMultiplier;
+            displayName = coin.Label;
+        }
+        else if (GoldSymbols.Contains(sym))
         {
             yahooMetalTicker = "GC=F";
             displayName = cur == "TRY" ? "Gram Altın" : $"Altın ({cur}/gr)";
@@ -352,27 +431,27 @@ internal sealed class TcmbAndMetalsProvider
         {
             var pointFx = ResolveFxForDate(historicalFxByDate, isIntraday ? point.Date : point.Date.Date, lastKnownFx, usdToCur);
             lastKnownFx = pointFx;
-            var gramClose = RoundMetalPrice((point.ClosePrice * pointFx) / GramsPerTroyOunce);
+            var gramClose = RoundMetalPrice(((point.ClosePrice * pointFx) / GramsPerTroyOunce) * gramMultiplier);
             if (gramClose > 0m)
             {
                 convertedHistory.Add(new MarketPricePoint(
                     isIntraday ? point.Date : point.Date.Date,
                     gramClose,
-                    point.OpenPrice.HasValue ? RoundMetalPrice((point.OpenPrice.Value * pointFx) / GramsPerTroyOunce) : null,
-                    point.HighPrice.HasValue ? RoundMetalPrice((point.HighPrice.Value * pointFx) / GramsPerTroyOunce) : null,
-                    point.LowPrice.HasValue ? RoundMetalPrice((point.LowPrice.Value * pointFx) / GramsPerTroyOunce) : null,
+                    point.OpenPrice.HasValue ? RoundMetalPrice(((point.OpenPrice.Value * pointFx) / GramsPerTroyOunce) * gramMultiplier) : null,
+                    point.HighPrice.HasValue ? RoundMetalPrice(((point.HighPrice.Value * pointFx) / GramsPerTroyOunce) * gramMultiplier) : null,
+                    point.LowPrice.HasValue ? RoundMetalPrice(((point.LowPrice.Value * pointFx) / GramsPerTroyOunce) * gramMultiplier) : null,
                     point.Volume));
             }
         }
 
-        var spotGramPrice = RoundMetalPrice((ozSnapshot.Quote.Price * usdToCur) / GramsPerTroyOunce);
+        var spotGramPrice = RoundMetalPrice(((ozSnapshot.Quote.Price * usdToCur) / GramsPerTroyOunce) * gramMultiplier);
         decimal? previousClose = null;
         if (ozSnapshot.Quote.PreviousClose is > 0m)
         {
             var prevFx = historicalFxByDate is not null && convertedHistory.Count >= 2
                 ? ResolveFxForDate(historicalFxByDate, isIntraday ? convertedHistory[^2].Date : convertedHistory[^2].Date.Date, usdToCur, usdToCur)
                 : usdToCur;
-            previousClose = RoundMetalPrice((ozSnapshot.Quote.PreviousClose.Value * prevFx) / GramsPerTroyOunce);
+            previousClose = RoundMetalPrice(((ozSnapshot.Quote.PreviousClose.Value * prevFx) / GramsPerTroyOunce) * gramMultiplier);
         }
         else if (convertedHistory.Count >= 2 && !isIntraday)
         {

@@ -17,7 +17,7 @@
                     <TextBlock x:Name="DialogSubtitle" Text="Kategori için aylık harcama limiti belirleyin" Foreground="{DynamicResource Theme.TextSecondary}" FontSize="12" Margin="0,5,0,0"/>
                 </StackPanel>
                 <Button Width="34" Height="34" MinHeight="34" Style="{StaticResource Fintech.IconButton}"
-                        HorizontalAlignment="Right" VerticalAlignment="Top" Background="#161D2C"
+                        HorizontalAlignment="Right" VerticalAlignment="Top" Background="{DynamicResource Theme.InnerPanelBg}"
                         Click="Cancel_Click" ToolTip="Kapat">
                     <Viewbox Width="14" Height="14"><Canvas Width="24" Height="24"><Path Data="{StaticResource Icon.Close}" Stroke="{DynamicResource Theme.TextSecondary}" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Canvas></Viewbox>
                 </Button>

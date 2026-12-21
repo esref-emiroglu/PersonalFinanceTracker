@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using Microsoft.Win32;
+using PersonalFinanceTracker.Core.Services;
 
 namespace PersonalFinanceTracker.Wpf;
 
@@ -14,6 +15,14 @@ public partial class TransactionEntryWindow : Window
     private readonly Func<string, string>? _resolveStoredAttachmentPath;
     private readonly PdfReceiptParserService _pdfParser;
     private readonly IReadOnlyList<CategoryRule> _customRules;
+    private readonly IReadOnlyList<FinanceTransaction> _historicalTransactions;
+    private readonly SmartCategorySuggestionService _categorySuggestionService;
+    private readonly List<string> _customCategories;
+    private readonly string _languageCode;
+    private bool _isInitializing = true;
+    private bool _userModifiedCategory;
+    private bool _isUpdatingCategoryProgrammatically;
+    private string? _lastProgrammaticCategoryText;
     private readonly List<AttachmentItemVm> _attachments = [];
     private readonly List<int> _removedAttachmentIds = [];
     private readonly List<SplitLineVm> _splitLines = [];
@@ -37,23 +46,34 @@ public partial class TransactionEntryWindow : Window
         Func<string, string>? resolveStoredAttachmentPath = null,
         IEnumerable<TransactionSplitItem>? existingSplits = null,
         PdfReceiptParserService? pdfParser = null,
-        IReadOnlyList<CategoryRule>? customRules = null)
+        IReadOnlyList<CategoryRule>? customRules = null,
+        IEnumerable<FinanceTransaction>? historicalTransactions = null,
+        SmartCategorySuggestionService? categorySuggestionService = null,
+        string? languageCode = null)
     {
         InitializeComponent();
         editingId = existing?.Id ?? 0;
         _resolveStoredAttachmentPath = resolveStoredAttachmentPath;
         _pdfParser = pdfParser ?? new PdfReceiptParserService();
         _customRules = customRules ?? [];
+        _historicalTransactions = historicalTransactions?.ToList() ?? [];
+        _categorySuggestionService = categorySuggestionService ?? new SmartCategorySuggestionService();
+        _languageCode = string.IsNullOrWhiteSpace(languageCode) ? LocalizationManager.CurrentLanguageCode : languageCode;
+        _userModifiedCategory = existing is not null && !IsGenericOrEmptyCategory(existing.Category);
         DateBox.SelectedDate = existing?.Date ?? DateTime.Today;
-        var availableCategories = categories.ToList();
-        if (existing is not null) availableCategories.Add(existing.Category);
-        foreach (var category in availableCategories.Where(value => !string.IsNullOrWhiteSpace(value)).Distinct().OrderBy(value => value))
-        {
-            CategoryBox.Items.Add(category);
+        _customCategories = categories
+            .Where(value => !string.IsNullOrWhiteSpace(value))
+            .Select(value => value.Trim())
+            .ToList();
+        if (existing is not null && !string.IsNullOrWhiteSpace(existing.Category))
+            _customCategories.Add(existing.Category.Trim());
+
+        foreach (var category in DefaultCategoryCatalog.MergeWithCustom(_customCategories, "Gider", _languageCode))
             SplitCategoryBox.Items.Add(category);
-        }
-        CategoryBox.Text = existing?.Category ?? "Diğer";
-        SplitCategoryBox.Text = existing?.Category ?? "Market";
+
+        var defaultCategory = DefaultCategoryCatalog.GetDefaultCategory(_languageCode);
+        ApplyCategoryProgrammatically(existing?.Category ?? defaultCategory, keepUserModified: _userModifiedCategory);
+        SplitCategoryBox.Text = existing?.Category ?? DefaultCategoryCatalog.GetExpenseCategories(_languageCode)[0];
         var accountList = (accounts ?? []).Where(a => a.CurrencyCode == "TRY" && (!a.IsArchived || a.Id == existing?.AccountId)).ToList();
         if (accountList.Count > 0 || existing?.AccountId is not null)
         {
@@ -76,6 +96,10 @@ public partial class TransactionEntryWindow : Window
             DescriptionBox.Text = existing.Description;
         }
         SetType(existing?.Type ?? "Gelir");
+
+        CategoryBox.AddHandler(System.Windows.Controls.Primitives.TextBoxBase.TextChangedEvent,
+            new System.Windows.Controls.TextChangedEventHandler(CategoryBox_UserTextChanged));
+        CategoryBox.SelectionChanged += CategoryBox_SelectionChanged;
 
         if (existingTags is not null)
             TagsBox.Text = string.Join(", ", existingTags);
@@ -111,6 +135,7 @@ public partial class TransactionEntryWindow : Window
         MaxHeight = Math.Max(MinHeight, workArea.Height - 40);
         MaxWidth = Math.Max(MinWidth, Math.Min(540, workArea.Width - 40));
         Width = Math.Min(Width, MaxWidth);
+        _isInitializing = false;
     }
 
     private void Income_Click(object sender, RoutedEventArgs e) => SetType("Gelir");
@@ -129,6 +154,147 @@ public partial class TransactionEntryWindow : Window
         ExpenseButton.Background = !income ? (Brush)FindResource("Theme.ExpenseSurface") : inactiveBg;
         ExpenseButton.BorderBrush = !income ? (Brush)FindResource("Theme.Expense") : inactiveBorder;
         ExpenseButton.Foreground = !income ? (Brush)FindResource("Theme.Expense") : inactiveFg;
+        RefreshCategoryItemsForType(type);
+        if (!_isInitializing && IsInitialized)
+            TryApplySmartCategorySuggestion();
+    }
+
+    private void RefreshCategoryItemsForType(string type)
+    {
+        if (CategoryBox is null)
+            return;
+
+        var previousText = CategoryBox.Text?.Trim();
+        var merged = DefaultCategoryCatalog.MergeWithCustom(_customCategories, type, _languageCode);
+
+        _isUpdatingCategoryProgrammatically = true;
+        try
+        {
+            CategoryBox.SelectedItem = null;
+            CategoryBox.Items.Clear();
+            foreach (var category in merged)
+                CategoryBox.Items.Add(category);
+
+            var targetText = string.IsNullOrWhiteSpace(previousText)
+                ? DefaultCategoryCatalog.GetDefaultCategory(_languageCode)
+                : previousText;
+
+            var match = CategoryBox.Items.Cast<object>()
+                .FirstOrDefault(c => string.Equals(c?.ToString(), targetText, StringComparison.OrdinalIgnoreCase));
+            if (match is null)
+            {
+                CategoryBox.Items.Add(targetText);
+                match = targetText;
+            }
+
+            _lastProgrammaticCategoryText = match.ToString();
+            CategoryBox.SelectedItem = match;
+            CategoryBox.Text = _lastProgrammaticCategoryText;
+        }
+        finally
+        {
+            _isUpdatingCategoryProgrammatically = false;
+        }
+    }
+
+    private void ApplyCategoryProgrammatically(string category, bool keepUserModified = false)
+    {
+        _isUpdatingCategoryProgrammatically = true;
+        try
+        {
+            var match = CategoryBox.Items.Cast<object>()
+                .FirstOrDefault(x => string.Equals(x?.ToString(), category, StringComparison.OrdinalIgnoreCase));
+            if (match is null)
+            {
+                CategoryBox.Items.Add(category);
+                match = category;
+            }
+
+            _lastProgrammaticCategoryText = match.ToString();
+            CategoryBox.SelectedItem = match;
+            CategoryBox.Text = _lastProgrammaticCategoryText;
+            if (!keepUserModified)
+                _userModifiedCategory = false;
+        }
+        finally
+        {
+            _isUpdatingCategoryProgrammatically = false;
+        }
+    }
+
+    private static bool IsGenericOrEmptyCategory(string? category)
+    {
+        if (string.IsNullOrWhiteSpace(category))
+            return true;
+
+        var norm = SmartCategorySuggestionService.NormalizeText(category);
+        return norm is "diger" or "other";
+    }
+
+    private void DescriptionBox_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
+    {
+        if (!_isInitializing && IsInitialized)
+            TryApplySmartCategorySuggestion();
+    }
+
+    private void CategoryBox_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        HandlePossibleUserCategoryEdit();
+    }
+
+    private void CategoryBox_UserTextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
+    {
+        HandlePossibleUserCategoryEdit();
+    }
+
+    private void HandlePossibleUserCategoryEdit()
+    {
+        if (!IsInitialized || _isInitializing || _isUpdatingCategoryProgrammatically)
+            return;
+
+        var current = CategoryBox.Text?.Trim();
+        if (IsGenericOrEmptyCategory(current))
+        {
+            _userModifiedCategory = false;
+            return;
+        }
+
+        if (_lastProgrammaticCategoryText is not null &&
+            string.Equals(current, _lastProgrammaticCategoryText, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        _userModifiedCategory = true;
+        CategorySuggestionHint.Visibility = Visibility.Collapsed;
+    }
+
+    private void TryApplySmartCategorySuggestion()
+    {
+        if (_isInitializing || DescriptionBox is null || CategoryBox is null)
+            return;
+
+        var canAutoUpdate = IsGenericOrEmptyCategory(CategoryBox.Text) || !_userModifiedCategory;
+        if (!canAutoUpdate)
+            return;
+
+        var suggestion = _categorySuggestionService.Suggest(
+            DescriptionBox.Text,
+            selectedType,
+            _historicalTransactions,
+            _customRules,
+            _languageCode);
+        if (suggestion is null)
+            return;
+
+        ApplyCategoryProgrammatically(suggestion.Category);
+
+        var prefix = TryFindResource("Str.TxDialog.SuggestedCategoryPrefix") as string ?? "Önerilen kategori:";
+        var detail = suggestion.FromHistory
+            ? $"{prefix} {suggestion.Category} ({suggestion.MatchCount} benzer kayıt)"
+            : $"{prefix} {suggestion.Category}";
+        CategorySuggestionHint.Text = detail;
+        CategorySuggestionHint.Visibility = Visibility.Visible;
     }
 
     private void Save_Click(object sender, RoutedEventArgs e)
@@ -240,12 +406,9 @@ public partial class TransactionEntryWindow : Window
 
         if (!string.IsNullOrWhiteSpace(draft.SuggestedCategory))
         {
-            var hasCategory = CategoryBox.Items
-                .OfType<object>()
-                .Any(x => string.Equals(x?.ToString(), draft.SuggestedCategory, StringComparison.OrdinalIgnoreCase));
-            if (!hasCategory)
-                CategoryBox.Items.Add(draft.SuggestedCategory);
-            CategoryBox.Text = draft.SuggestedCategory;
+            ApplyCategoryProgrammatically(draft.SuggestedCategory, keepUserModified: true);
+            _userModifiedCategory = true;
+            CategorySuggestionHint.Visibility = Visibility.Collapsed;
         }
 
         if (draft.SuggestedTags.Count > 0)
@@ -438,5 +601,5 @@ public partial class TransactionEntryWindow : Window
             DragMove();
     }
 
-    private void Warn(string message) => MessageBox.Show(this, message, "Bilgileri kontrol edin", MessageBoxButton.OK, MessageBoxImage.Warning);
+    private void Warn(string message) => ThemedMessageDialog.Show(this, message, "Bilgileri kontrol edin", MessageBoxButton.OK, MessageBoxImage.Warning);
 }

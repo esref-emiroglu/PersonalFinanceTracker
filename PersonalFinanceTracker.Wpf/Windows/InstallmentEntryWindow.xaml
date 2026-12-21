@@ -51,7 +51,7 @@
                     </StackPanel>
                 </Grid>
 
-                <Border Background="#111C33" BorderBrush="#263A63" BorderThickness="1" CornerRadius="12" Padding="14,10">
+                <Border Background="{DynamicResource Theme.InnerPanelBg}" BorderBrush="{DynamicResource Theme.InnerPanelBorder}" BorderThickness="1" CornerRadius="12" Padding="14,10">
                     <StackPanel>
                         <TextBlock Text="TAKSİT PLANI ÖNİZLEMESİ" Foreground="{DynamicResource Theme.AccentHover}" FontSize="9.5" FontWeight="Bold"/>
                         <TextBlock x:Name="PreviewText" Text="—" Foreground="{DynamicResource Theme.TextPrimary}" FontSize="12.5" FontWeight="SemiBold" Margin="0,4,0,0" TextWrapping="Wrap"/>

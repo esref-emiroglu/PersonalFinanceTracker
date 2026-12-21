@@ -115,8 +115,60 @@
 
                     <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="False" Focusable="False" Padding="0,0,4,0">
                         <StackPanel>
-                            <!-- Section 1: Asset Selection -->
-                            <TextBlock Text="{DynamicResource Str.InvestmentDialog.AssetSectionTitle}" Foreground="{DynamicResource Theme.TextMuted}" FontSize="10" FontWeight="Bold" Margin="0,0,0,6"/>
+                            <!-- Section 1: Asset Selection + Quick Live Search -->
+                            <TextBlock Text="{DynamicResource Str.InvestmentDialog.AssetSectionTitle}" Foreground="{DynamicResource Theme.TextMuted}" FontSize="10" FontWeight="Bold" Margin="0,0,0,5"/>
+
+                            <TextBlock Text="{DynamicResource Str.InvestmentDialog.QuickSearchLabel}" Style="{StaticResource FormLabel}" FontSize="9" Margin="0,0,0,2"/>
+                            <Grid Margin="0,0,0,4">
+                                <TextBox x:Name="ModalUniversalSearchBox" Style="{StaticResource Fintech.TextBox}" Height="29" MinHeight="29" FontSize="11"
+                                         ToolTip="{DynamicResource Str.InvestmentDialog.QuickSearchHint}"
+                                         TextChanged="ModalUniversalSearchBox_TextChanged"/>
+                                <TextBlock Text="{DynamicResource Str.InvestmentDialog.QuickSearchHint}" Foreground="{DynamicResource Theme.TextMuted}" FontSize="10.5"
+                                           Margin="11,0,8,0" VerticalAlignment="Center" IsHitTestVisible="False" TextTrimming="CharacterEllipsis">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Text, ElementName=ModalUniversalSearchBox}" Value="">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Grid>
+                            <Border x:Name="ModalSearchResultsPanel" Visibility="Collapsed" Margin="0,0,0,6" Background="{DynamicResource Theme.InnerPanelBg}" BorderBrush="{DynamicResource Theme.ChartToggleActiveBorder}" BorderThickness="1" CornerRadius="7" Padding="3">
+                                <ListBox x:Name="ModalSearchResultsList" MaxHeight="135" Background="Transparent" BorderThickness="0" Padding="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="ModalSearchResultsList_SelectionChanged">
+                                    <ListBox.ItemContainerStyle>
+                                        <Style TargetType="ListBoxItem">
+                                            <Setter Property="Padding" Value="0"/>
+                                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                            <Setter Property="Background" Value="Transparent"/>
+                                            <Setter Property="BorderThickness" Value="0"/>
+                                        </Style>
+                                    </ListBox.ItemContainerStyle>
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="Transparent" BorderBrush="{DynamicResource Theme.BorderSubtle}" BorderThickness="0,0,0,1" Padding="6,4" Cursor="Hand">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0" MinWidth="0">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <TextBlock Text="{Binding Symbol}" Foreground="{DynamicResource Theme.TextPrimary}" FontSize="11" FontWeight="Bold"/>
+                                                            <TextBlock Text="{Binding MarketGroup}" Foreground="{DynamicResource Theme.TextMuted}" FontSize="9" Margin="5,1,0,0"/>
+                                                        </StackPanel>
+                                                        <TextBlock Text="{Binding DisplayName}" Foreground="{DynamicResource Theme.TextMuted}" FontSize="9.5" TextTrimming="CharacterEllipsis"/>
+                                                    </StackPanel>
+                                                    <TextBlock Grid.Column="1" Text="{Binding SourceBadge}" Foreground="{DynamicResource Theme.AccentHover}" FontSize="9" FontWeight="SemiBold" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </Border>
 
                             <Grid Margin="0,0,0,6">
                                 <Grid.ColumnDefinitions>

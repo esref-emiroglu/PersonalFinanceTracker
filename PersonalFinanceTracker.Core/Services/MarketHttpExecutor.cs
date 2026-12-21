@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http;
 
 namespace PersonalFinanceTracker.Core;
@@ -140,7 +141,13 @@ internal sealed class MarketHttpExecutor
 
     private static HttpClient CreateDefaultHttpClient()
     {
-        var client = new HttpClient { Timeout = TimeSpan.FromSeconds(12) };
+        var handler = new HttpClientHandler
+        {
+            UseCookies = true,
+            CookieContainer = new CookieContainer(),
+            AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate
+        };
+        var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(12) };
         client.DefaultRequestHeaders.UserAgent.ParseAdd(BrowserUserAgent);
         client.DefaultRequestHeaders.Accept.ParseAdd("application/json, text/plain, */*");
         return client;

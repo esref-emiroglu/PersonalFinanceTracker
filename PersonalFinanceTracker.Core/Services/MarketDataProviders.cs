@@ -52,6 +52,10 @@ internal interface IMarketDataProvider
         IReadOnlyList<ExchangeRateQuote> knownRates,
         CancellationToken cancellationToken = default)
         => await LookupSymbolAsync(symbol, assetType, currencyCode, knownRates, cancellationToken).ConfigureAwait(false);
+
+    Task<IReadOnlyDictionary<string, MarketPriceQuote>> FetchTefasBulkQuotesAsync(
+        CancellationToken cancellationToken = default)
+        => Task.FromResult<IReadOnlyDictionary<string, MarketPriceQuote>>(new Dictionary<string, MarketPriceQuote>(StringComparer.OrdinalIgnoreCase));
 }
 
 internal sealed class LiveMarketDataProvider : IMarketDataProvider

@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using System.Xml.Linq;
 using Microsoft.Data.Sqlite;
 using Xunit;
@@ -441,7 +442,9 @@ public sealed class V2WpfShowcaseAndVirtualizationTests(WpfApplicationFixture wp
                         ("AccountsNavButton", "accounts.png"),
                         ("LoansNavButton", "loans.png"),
                         ("InvestmentsNavButton", "investments.png"),
+                        ("SavingsGoalsNavButton", "savings.png"),
                         ("ReportsNavButton", "reports.png"),
+                        ("PaymentCalendarNavButton", "payment-calendar.png"),
                         ("SettingsNavButton", "settings.png")
                     };
 
@@ -456,16 +459,17 @@ public sealed class V2WpfShowcaseAndVirtualizationTests(WpfApplicationFixture wp
                             && invView.DataContext is InvestmentsViewModel invVm
                             && invVm.AllHoldings.Count > 0)
                         {
-                            invView.OpenAssetDetail(invVm.AllHoldings[0]);
-                            if (invView.FindName("InvestmentsScrollViewer") is ScrollViewer sv)
-                                sv.ScrollToTop();
-                            invView.UpdateLayout();
-                            main.UpdateLayout();
+                            // Capture full uncovered Holdings table first to verify zero right clipping
                             if (captureRepoDocs)
                             {
                                 Directory.CreateDirectory(docsDir);
                                 SavePng(main, Path.Combine(docsDir, fileName));
                             }
+                            invView.OpenAssetDetail(invVm.AllHoldings[0]);
+                            if (invView.FindName("InvestmentsScrollViewer") is ScrollViewer sv)
+                                sv.ScrollToTop();
+                            invView.UpdateLayout();
+                            main.UpdateLayout();
                             invView.CloseAssetDrawer();
                             if (invView.FindName("InvestmentsScrollViewer") is ScrollViewer sv2)
                                 sv2.ScrollToTop();
@@ -545,6 +549,7 @@ public sealed class V2WpfShowcaseAndVirtualizationTests(WpfApplicationFixture wp
 
     private static void SavePng(Window window, string outputPath)
     {
+        window.Dispatcher.Invoke(DispatcherPriority.Background, new Action(() => { }));
         window.UpdateLayout();
         var w = Math.Max(1, (int)Math.Ceiling(window.ActualWidth));
         var h = Math.Max(1, (int)Math.Ceiling(window.ActualHeight));

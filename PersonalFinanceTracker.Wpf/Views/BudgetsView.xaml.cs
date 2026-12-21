@@ -91,7 +91,7 @@ public partial class BudgetsView : UserControl
             if (dialog.ShowDialog() != true || dialog.Result is null) return;
             _viewModel.AddBudget(dialog.Result);
             Refresh();
-            MessageBox.Show(Window.GetWindow(this), "Bütçe başarıyla oluşturuldu.", "Kayıt tamamlandı", MessageBoxButton.OK, MessageBoxImage.Information);
+            ThemedMessageDialog.Show(Window.GetWindow(this), "Bütçe başarıyla oluşturuldu.", "Kayıt tamamlandı", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex)
         {
@@ -112,7 +112,7 @@ public partial class BudgetsView : UserControl
             if (dialog.ShowDialog() != true || dialog.Result is null) return;
             _viewModel.UpdateBudget(dialog.Result);
             Refresh();
-            MessageBox.Show(Window.GetWindow(this), "Bütçe başarıyla güncellendi.", "Düzenleme tamamlandı", MessageBoxButton.OK, MessageBoxImage.Information);
+            ThemedMessageDialog.Show(Window.GetWindow(this), "Bütçe başarıyla güncellendi.", "Düzenleme tamamlandı", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex)
         {
@@ -131,7 +131,7 @@ public partial class BudgetsView : UserControl
         {
             _viewModel.DeleteBudget(row.Record.Id);
             Refresh();
-            MessageBox.Show(owner, "Bütçe başarıyla silindi.", "Silme tamamlandı", MessageBoxButton.OK, MessageBoxImage.Information);
+            ThemedMessageDialog.Show(owner, "Bütçe başarıyla silindi.", "Silme tamamlandı", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex)
         {
@@ -148,7 +148,7 @@ public partial class BudgetsView : UserControl
             return true;
         }
         year = 0;
-        MessageBox.Show(Window.GetWindow(this), "Önce geçerli bir ay ve yıl seçin.", "Dönem seçimi", MessageBoxButton.OK, MessageBoxImage.Warning);
+        ThemedMessageDialog.Show(Window.GetWindow(this), "Önce geçerli bir ay ve yıl seçin.", "Dönem seçimi", MessageBoxButton.OK, MessageBoxImage.Warning);
         return false;
     }
 
@@ -162,7 +162,7 @@ public partial class BudgetsView : UserControl
             ArgumentException or ArgumentOutOfRangeException => ex.Message,
             _ => $"İşlem tamamlanamadı. Veritabanı değiştirilmemiş olabilir.\n\n{ex.Message}"
         };
-        MessageBox.Show(Window.GetWindow(this), message, title, MessageBoxButton.OK, MessageBoxImage.Error);
+        ThemedMessageDialog.Show(Window.GetWindow(this), message, title, MessageBoxButton.OK, MessageBoxImage.Error);
     }
 
     private string Money(decimal amount) => _services.AppSecurityService.IsPrivacyModeEnabled

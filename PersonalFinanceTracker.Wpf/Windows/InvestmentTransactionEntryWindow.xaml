@@ -23,7 +23,7 @@
                     <TextBlock x:Name="DialogTitle" Text="Yatırım işlemi kaydet" FontSize="22" FontWeight="Bold"/>
                     <TextBlock x:Name="DialogSubtitle" Text="Alım, satım veya temettü işlemi kaydedin" Foreground="{DynamicResource Theme.TextSecondary}" FontSize="12" Margin="0,4,38,0" TextWrapping="Wrap"/>
                 </StackPanel>
-                <Button Width="34" Height="34" MinHeight="34" Style="{StaticResource Fintech.IconButton}" HorizontalAlignment="Right" VerticalAlignment="Top" Background="#152036" Click="Cancel_Click" ToolTip="Kapat">
+                <Button Width="34" Height="34" MinHeight="34" Style="{StaticResource Fintech.IconButton}" HorizontalAlignment="Right" VerticalAlignment="Top" Background="{DynamicResource Theme.InnerPanelBg}" Click="Cancel_Click" ToolTip="Kapat">
                     <Viewbox Width="14" Height="14"><Canvas Width="24" Height="24"><Path Data="{StaticResource Icon.Close}" Stroke="{DynamicResource Theme.TextSecondary}" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Canvas></Viewbox>
                 </Button>
             </Grid>
@@ -75,7 +75,7 @@
                     </Grid>
 
                     <!-- Live Calculation Preview Strip -->
-                    <Border Background="#121C30" BorderBrush="#24375C" BorderThickness="1" CornerRadius="14" Padding="14,11" Margin="0,0,0,12">
+                    <Border Background="{DynamicResource Theme.InnerPanelBg}" BorderBrush="{DynamicResource Theme.InnerPanelBorder}" BorderThickness="1" CornerRadius="14" Padding="14,11" Margin="0,0,0,12">
                         <UniformGrid Columns="3">
                             <StackPanel>
                                 <TextBlock x:Name="PreviewCashFlowLabel" Text="HESAP ÇIKIŞI" Foreground="{DynamicResource Theme.TextMuted}" FontSize="9" FontWeight="Bold"/>

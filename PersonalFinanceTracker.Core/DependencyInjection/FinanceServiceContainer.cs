@@ -7,6 +7,7 @@ internal interface IFinanceServices : IServiceProvider
 {
     FinanceDatabase Database { get; }
     WorkspaceContext WorkspaceContext { get; }
+    WorkspaceDataVersion DataVersion { get; }
     NavigationContext NavigationContext { get; }
     WorkspaceStore WorkspaceStore { get; }
     FinancialReportService ReportService { get; }
@@ -22,7 +23,9 @@ internal interface IFinanceServices : IServiceProvider
     DatabaseMaintenanceService DatabaseMaintenanceService { get; }
     AppSecurityService AppSecurityService { get; }
     IMarketDataProvider MarketDataProvider { get; }
+    IMarketDiscoveryService MarketDiscoveryService { get; }
     MarketDataSyncService MarketDataSyncService { get; }
+    MarketChartSeriesCache ChartSeriesCache { get; }
     TransactionImportService TransactionImportService { get; }
     SmartCsvImportService SmartCsvImportService { get; }
     AppPreferenceStore AppPreferenceStore { get; }
@@ -31,6 +34,7 @@ internal interface IFinanceServices : IServiceProvider
     GlobalSearchService GlobalSearchService { get; }
     AppUpdateService AppUpdateService { get; }
     PdfReceiptParserService PdfReceiptParserService { get; }
+    SmartCategorySuggestionService SmartCategorySuggestionService { get; }
     LocalizationService LocalizationService { get; }
 
     ReadOnlyFinanceStore CreateReadOnlyStore();
@@ -74,11 +78,14 @@ internal sealed class FinanceServiceContainer : IFinanceServices
         FinanceDatabase database,
         WorkspaceContext workspaceContext,
         IMarketDataProvider marketDataProvider,
-        AppUpdateService? appUpdateService = null)
+        AppUpdateService? appUpdateService = null,
+        IMarketDiscoveryService? marketDiscoveryService = null)
     {
         Database = database ?? throw new ArgumentNullException(nameof(database));
         WorkspaceContext = workspaceContext ?? throw new ArgumentNullException(nameof(workspaceContext));
+        DataVersion = new WorkspaceDataVersion();
         MarketDataProvider = marketDataProvider ?? throw new ArgumentNullException(nameof(marketDataProvider));
+        MarketDiscoveryService = marketDiscoveryService ?? new MarketDiscoveryService(MarketDataProvider);
 
         NavigationContext = new NavigationContext();
         LocalizationService = new LocalizationService();
@@ -94,7 +101,10 @@ internal sealed class FinanceServiceContainer : IFinanceServices
         ConsolidatedWealthService = new ConsolidatedWealthService(Database);
         AnnualTaxAndSummaryService = new AnnualTaxAndSummaryService();
         AppSecurityService = new AppSecurityService(Database);
+        WorkspaceContext.Changed += () => DataVersion.MarkDirty("workspace-changed");
+        AppSecurityService.PrivacyModeChanged += () => DataVersion.MarkDirty("privacy-changed");
         MarketDataSyncService = new MarketDataSyncService(Database, WorkspaceContext.WorkspaceId, MarketDataProvider);
+        ChartSeriesCache = new MarketChartSeriesCache();
         TransactionImportService = new TransactionImportService();
         SmartCsvImportService = new SmartCsvImportService();
         AppPreferenceStore = new AppPreferenceStore(Database);
@@ -105,10 +115,12 @@ internal sealed class FinanceServiceContainer : IFinanceServices
         GlobalSearchService = new GlobalSearchService(this);
         AppUpdateService = appUpdateService ?? new AppUpdateService();
         PdfReceiptParserService = new PdfReceiptParserService();
+        SmartCategorySuggestionService = new SmartCategorySuggestionService();
 
         RegisterSingleton<IFinanceServices>(this);
         RegisterSingleton(Database);
         RegisterSingleton(WorkspaceContext);
+        RegisterSingleton(DataVersion);
         RegisterSingleton(NavigationContext);
         RegisterSingleton(WorkspaceStore);
         RegisterSingleton(ReportService);
@@ -124,7 +136,9 @@ internal sealed class FinanceServiceContainer : IFinanceServices
         RegisterSingleton(DatabaseMaintenanceService);
         RegisterSingleton(AppSecurityService);
         RegisterSingleton(MarketDataProvider);
+        RegisterSingleton(MarketDiscoveryService);
         RegisterSingleton(MarketDataSyncService);
+        RegisterSingleton(ChartSeriesCache);
         RegisterSingleton(TransactionImportService);
         RegisterSingleton(SmartCsvImportService);
         RegisterSingleton(AppPreferenceStore);
@@ -133,6 +147,7 @@ internal sealed class FinanceServiceContainer : IFinanceServices
         RegisterSingleton(GlobalSearchService);
         RegisterSingleton(AppUpdateService);
         RegisterSingleton(PdfReceiptParserService);
+        RegisterSingleton(SmartCategorySuggestionService);
         RegisterSingleton(LocalizationService);
 
         RegisterTransient(CreateReadOnlyStore);
@@ -178,6 +193,7 @@ internal sealed class FinanceServiceContainer : IFinanceServices
 
     public FinanceDatabase Database { get; }
     public WorkspaceContext WorkspaceContext { get; }
+    public WorkspaceDataVersion DataVersion { get; }
     public NavigationContext NavigationContext { get; }
     public WorkspaceStore WorkspaceStore { get; }
     public FinancialReportService ReportService { get; }
@@ -193,7 +209,9 @@ internal sealed class FinanceServiceContainer : IFinanceServices
     public DatabaseMaintenanceService DatabaseMaintenanceService { get; }
     public AppSecurityService AppSecurityService { get; }
     public IMarketDataProvider MarketDataProvider { get; }
+    public IMarketDiscoveryService MarketDiscoveryService { get; }
     public MarketDataSyncService MarketDataSyncService { get; }
+    public MarketChartSeriesCache ChartSeriesCache { get; }
     public TransactionImportService TransactionImportService { get; }
     public SmartCsvImportService SmartCsvImportService { get; }
     public AppPreferenceStore AppPreferenceStore { get; }
@@ -202,6 +220,7 @@ internal sealed class FinanceServiceContainer : IFinanceServices
     public GlobalSearchService GlobalSearchService { get; }
     public AppUpdateService AppUpdateService { get; }
     public PdfReceiptParserService PdfReceiptParserService { get; }
+    public SmartCategorySuggestionService SmartCategorySuggestionService { get; }
     public LocalizationService LocalizationService { get; }
 
     internal static FinanceServiceContainer CreateDefault()
@@ -211,8 +230,9 @@ internal sealed class FinanceServiceContainer : IFinanceServices
         FinanceDatabase database,
         WorkspaceContext? workspaceContext = null,
         IMarketDataProvider? marketDataProvider = null,
-        AppUpdateService? appUpdateService = null)
-        => new(database, workspaceContext ?? new WorkspaceContext(), marketDataProvider ?? new CompositeMarketDataProvider(), appUpdateService);
+        AppUpdateService? appUpdateService = null,
+        IMarketDiscoveryService? marketDiscoveryService = null)
+        => new(database, workspaceContext ?? new WorkspaceContext(), marketDataProvider ?? new CompositeMarketDataProvider(), appUpdateService, marketDiscoveryService);
 
     internal void RegisterSingleton<TService>(TService instance) where TService : notnull
     {

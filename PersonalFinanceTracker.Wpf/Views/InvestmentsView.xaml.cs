@@ -18,9 +18,28 @@ public partial class InvestmentsView : UserControl
     private readonly WorkspaceContext _workspaceContext;
     private readonly FinanceDatabase _database;
     private readonly DispatcherTimer _autoRefreshTimer;
+    private readonly DispatcherTimer _searchDebounceTimer;
+    private readonly DispatcherTimer _terminalSearchTimer;
     private readonly CancellationTokenSource _viewCts = new();
     private CancellationTokenSource? _drawerChartCts;
     private CancellationTokenSource? _terminalChartCts;
+    private CancellationTokenSource? _terminalSearchCts;
+    private CancellationTokenSource? _categoryQuotesCts;
+    private long _drawerChartRequestSeq;
+    private long _terminalChartRequestSeq;
+    private long _terminalSearchSeq;
+    private long _categoryQuotesSeq;
+    private string? _lastRenderedDrawerAssetKey;
+    private string? _lastRenderedTerminalAssetKey;
+    private bool _isWatchlistTabActive;
+    private MarketCatalogCategory? _selectedMarketCategory;
+    private InvestmentAssetType? _legacyWatchlistAssetTypeFilter;
+    private IReadOnlyList<MarketSearchResult>? _activeSearchResults;
+    private readonly Dictionary<string, MarketPriceQuote> _terminalQuickQuotes = new(StringComparer.OrdinalIgnoreCase);
+    private MarketCatalogEntry? _pendingTestCatalogEntry;
+    private bool _syncingMarketBrowserSelection;
+    private string _radarMode = "gainers";
+    private CryptoTopMoversSnapshot? _latestMovers;
     private string _drawerRangeKey = "3A";
     private string _terminalRangeKey = "3A";
     private TerminalSelectionTarget? _selectedTerminalTarget;
@@ -59,20 +78,12 @@ public partial class InvestmentsView : UserControl
         CurrencyFilter.Items.Add(new CurrencyFilterOption(null, "Tüm para birimleri"));
         CurrencyFilter.SelectedIndex = 0;
 
-        foreach (var type in InvestmentAssetTypes.All)
-        {
-            WatchAssetTypeCombo.Items.Add(new AssetFilterOption(type, InvestmentAssetTypes.ToLabel(type)));
-        }
-        foreach (var cur in MarketSymbolCatalog.SupportedCurrencies)
-        {
-            WatchCurrencyBox.Items.Add(cur);
-        }
-        WatchCurrencyBox.SelectedItem = "TRY";
-        WatchAssetTypeCombo.SelectedIndex = 0;
-        PopulateWatchCatalog();
-
         _autoRefreshTimer = new DispatcherTimer();
         _autoRefreshTimer.Tick += OnAutoRefreshTick;
+        _searchDebounceTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) };
+        _searchDebounceTimer.Tick += OnSearchDebounceTick;
+        _terminalSearchTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+        _terminalSearchTimer.Tick += OnTerminalSearchTimerTick;
         AutoRefreshCombo.Items.Add(new AutoRefreshChoice(0, "Kapalı"));
         AutoRefreshCombo.Items.Add(new AutoRefreshChoice(5, "5 dk"));
         AutoRefreshCombo.Items.Add(new AutoRefreshChoice(15, "15 dk"));
@@ -116,6 +127,16 @@ public partial class InvestmentsView : UserControl
         _viewModel.RecordsChanged -= OnViewModelRecordsChanged;
         _autoRefreshTimer.Stop();
         _autoRefreshTimer.Tick -= OnAutoRefreshTick;
+        _searchDebounceTimer.Stop();
+        _searchDebounceTimer.Tick -= OnSearchDebounceTick;
+        _terminalSearchTimer.Stop();
+        _terminalSearchTimer.Tick -= OnTerminalSearchTimerTick;
+        _terminalSearchCts?.Cancel();
+        _terminalSearchCts?.Dispose();
+        _terminalSearchCts = null;
+        _categoryQuotesCts?.Cancel();
+        _categoryQuotesCts?.Dispose();
+        _categoryQuotesCts = null;
         if (!_viewCts.IsCancellationRequested)
             _viewCts.Cancel();
         _viewCts.Dispose();
@@ -455,7 +476,7 @@ public partial class InvestmentsView : UserControl
         }
         catch (Exception ex)
         {
-            MessageBox.Show(Window.GetWindow(this), ex.Message, "Hedef Strateji", MessageBoxButton.OK, MessageBoxImage.Warning);
+            ThemedMessageDialog.Show(Window.GetWindow(this), ex.Message, "Hedef Strateji", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -471,7 +492,7 @@ public partial class InvestmentsView : UserControl
         }
         catch (Exception ex)
         {
-            MessageBox.Show(Window.GetWindow(this), ex.Message, "Dengeleme Hesapla", MessageBoxButton.OK, MessageBoxImage.Warning);
+            ThemedMessageDialog.Show(Window.GetWindow(this), ex.Message, "Dengeleme Hesapla", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -568,10 +589,19 @@ public partial class InvestmentsView : UserControl
             });
         }
 
-        var valueBrush = (Brush)FindResource("Theme.AccentPrimary");
+        var valueBrush = (Brush)FindResource("Theme.ChartPortfolioStroke");
+        var areaFill = (Brush)FindResource("Theme.ChartPortfolioFill");
         var costBrush = (Brush)FindResource("Theme.TextMuted");
         if (history.Count >= 2)
         {
+            var areaPts = new PointCollection { new Point(valuePts[0].X, padY + usableH) };
+            foreach (var pt in valuePts) areaPts.Add(pt);
+            areaPts.Add(new Point(valuePts[^1].X, padY + usableH));
+            PortfolioGrowthCanvas.Children.Add(new Polygon
+            {
+                Points = areaPts,
+                Fill = areaFill
+            });
             PortfolioGrowthCanvas.Children.Add(new Polyline
             {
                 Points = costPts,
@@ -601,6 +631,9 @@ public partial class InvestmentsView : UserControl
             Canvas.SetTop(dot, pt.Y - dot.Height / 2d);
             PortfolioGrowthCanvas.Children.Add(dot);
         }
+
+        if (history.Count >= 2)
+            MotionHelper.AnimateChartReveal(PortfolioGrowthCanvas, durationMs: 120);
     }
 
     private void DrawAllocation(PortfolioSummary summary, string primaryCurrency)
@@ -657,7 +690,7 @@ public partial class InvestmentsView : UserControl
             geometry.Freeze();
 
             var brush = (Brush)new BrushConverter().ConvertFromString(slice.AccentHex)!;
-            AllocationDonutCanvas.Children.Add(new System.Windows.Shapes.Path
+            var slicePath = new System.Windows.Shapes.Path
             {
                 Data = geometry,
                 Stroke = brush,
@@ -665,7 +698,9 @@ public partial class InvestmentsView : UserControl
                 StrokeStartLineCap = PenLineCap.Round,
                 StrokeEndLineCap = PenLineCap.Round,
                 ToolTip = $"{slice.Label}: {FormatMoney(slice.MarketValue, primaryCurrency)} ({slice.Percentage:0.#}%)"
-            });
+            };
+            MotionHelper.SetDonutSliceMeta(slicePath, new DonutSliceAnimationInfo(56d * sweep * Math.PI / 180d, 13d, (arcStart + 90d) / 360d, sweep / 360d));
+            AllocationDonutCanvas.Children.Add(slicePath);
         }
 
         AllocationList.ItemsSource = summary.Allocations.Select(slice => new AllocationRowVm(
@@ -723,6 +758,22 @@ public partial class InvestmentsView : UserControl
         if (!_filtersReady) return;
         RenderSummary();
         ApplyFilters();
+    }
+
+    private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_filtersReady)
+        {
+            _searchDebounceTimer.Stop();
+            _searchDebounceTimer.Start();
+        }
+    }
+
+    private void OnSearchDebounceTick(object? sender, EventArgs e)
+    {
+        _searchDebounceTimer.Stop();
+        if (_filtersReady)
+            ApplyFilters();
     }
 
     private void Filter_Changed(object sender, RoutedEventArgs e)
@@ -946,7 +997,7 @@ public partial class InvestmentsView : UserControl
         }
         catch (Exception ex)
         {
-            MessageBox.Show(Window.GetWindow(this), $"Yatırım kaydı eklenemedi.\n\n{ex.Message}",
+            ThemedMessageDialog.Show(Window.GetWindow(this), $"Yatırım kaydı eklenemedi.\n\n{ex.Message}",
                 "Yatırım Ekle", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -978,7 +1029,7 @@ public partial class InvestmentsView : UserControl
         }
         catch (Exception ex)
         {
-            MessageBox.Show(Window.GetWindow(this), $"Yatırım işlemi kaydedilemedi.\n\n{ex.Message}",
+            ThemedMessageDialog.Show(Window.GetWindow(this), $"Yatırım işlemi kaydedilemedi.\n\n{ex.Message}",
                 "Yatırım İşlemi", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -1014,7 +1065,7 @@ public partial class InvestmentsView : UserControl
         }
         catch (Exception ex)
         {
-            MessageBox.Show(Window.GetWindow(this), $"Fiyat güncellenemedi.\n\n{ex.Message}",
+            ThemedMessageDialog.Show(Window.GetWindow(this), $"Fiyat güncellenemedi.\n\n{ex.Message}",
                 "Fiyat Güncelle", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -1035,7 +1086,7 @@ public partial class InvestmentsView : UserControl
         }
         catch (Exception ex)
         {
-            MessageBox.Show(Window.GetWindow(this), $"Yatırım kaydı güncellenemedi.\n\n{ex.Message}",
+            ThemedMessageDialog.Show(Window.GetWindow(this), $"Yatırım kaydı güncellenemedi.\n\n{ex.Message}",
                 "Yatırım Düzenle", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -1043,7 +1094,7 @@ public partial class InvestmentsView : UserControl
     private void DeleteHolding_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { Tag: HoldingGridRowVm row }) return;
-        var confirm = MessageBox.Show(
+        var confirm = ThemedMessageDialog.Show(
             Window.GetWindow(this),
             $"{row.Holding.Symbol} ({row.Holding.Name}) pozisyonunu portföyden silmek istediğinize emin misiniz?",
             "Varlığı Sil",
@@ -1061,7 +1112,7 @@ public partial class InvestmentsView : UserControl
         }
         catch (Exception ex)
         {
-            MessageBox.Show(Window.GetWindow(this), $"Varlık silinemedi.\n\n{ex.Message}",
+            ThemedMessageDialog.Show(Window.GetWindow(this), $"Varlık silinemedi.\n\n{ex.Message}",
                 "Varlığı Sil", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -1071,7 +1122,7 @@ public partial class InvestmentsView : UserControl
         var filtered = _viewModel.FilteredHoldings;
         if (filtered.Count == 0)
         {
-            MessageBox.Show(Window.GetWindow(this), "Dışa aktarılacak yatırım varlığı bulunmuyor.",
+            ThemedMessageDialog.Show(Window.GetWindow(this), "Dışa aktarılacak yatırım varlığı bulunmuyor.",
                 "CSV Dışa Aktar", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
@@ -1094,7 +1145,7 @@ public partial class InvestmentsView : UserControl
         }
         catch (Exception ex)
         {
-            MessageBox.Show(Window.GetWindow(this), $"CSV dosyası yazılamadı.\n\n{ex.Message}",
+            ThemedMessageDialog.Show(Window.GetWindow(this), $"CSV dosyası yazılamadı.\n\n{ex.Message}",
                 "CSV Dışa Aktar", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -1126,6 +1177,12 @@ public partial class InvestmentsView : UserControl
 
     internal void CloseAssetDrawer()
     {
+        _drawerChartRequestSeq++;
+        _drawerChartCts?.Cancel();
+        _drawerChartCts?.Dispose();
+        _drawerChartCts = null;
+        _lastRenderedDrawerAssetKey = null;
+        DrawerProChart.SetLoading(false);
         AssetDetailDrawerOverlay.Visibility = Visibility.Collapsed;
         _viewModel.SelectHolding(null);
     }
@@ -1172,10 +1229,17 @@ public partial class InvestmentsView : UserControl
         TerminalTabPanel.Visibility = Visibility.Visible;
         StrategyTabPanel.Visibility = Visibility.Collapsed;
         RenderTerminalSidebar(selectSymbol);
+        RenderMarketPulseFromCache();
+        RenderMarketRadar();
         _ = LoadAndBindTerminalChartAsync();
 
         if (!_database.IsTestDatabase)
+        {
             _ = RefreshWatchlistSilentlyOnTerminalOpenAsync();
+            _ = LoadMarketPulseAsync(forceRefresh: false);
+            _ = LoadMarketRadarAsync(forceRefresh: false);
+            _ = LoadCategoryQuickQuotesAsync(_selectedMarketCategory);
+        }
     }
 
     private async Task RefreshWatchlistSilentlyOnTerminalOpenAsync()
@@ -1186,6 +1250,22 @@ public partial class InvestmentsView : UserControl
         await _viewModel.RefreshWatchlistAsync(_viewCts.Token, forceRefresh: false);
         if (!_viewCts.IsCancellationRequested && TerminalTabPanel?.Visibility == Visibility.Visible)
         {
+            foreach (var kvp in _viewModel.QuoteMetadataByKey)
+            {
+                if (kvp.Value.Price > 0m)
+                {
+                    _terminalQuickQuotes[kvp.Key] = new MarketPriceQuote(
+                        kvp.Value.Symbol,
+                        kvp.Value.CurrencyCode,
+                        kvp.Value.Price,
+                        kvp.Value.SourceName,
+                        kvp.Value.LastUpdatedUtc,
+                        kvp.Value.PreviousClose,
+                        kvp.Value.DailyChangePercent,
+                        kvp.Value.DelayBadge,
+                        kvp.Value.ResolvedName);
+                }
+            }
             RenderTerminalSidebar(_selectedTerminalTarget?.Symbol);
             UpdateTerminalHeaderVisuals();
         }
@@ -1252,7 +1332,7 @@ public partial class InvestmentsView : UserControl
         }
         catch (Exception ex)
         {
-            MessageBox.Show(Window.GetWindow(this), $"Yatırım kaydı güncellenemedi.\n\n{ex.Message}",
+            ThemedMessageDialog.Show(Window.GetWindow(this), $"Yatırım kaydı güncellenemedi.\n\n{ex.Message}",
                 "Yatırım Düzenle", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -1288,6 +1368,30 @@ public partial class InvestmentsView : UserControl
             DrawerDailyChangeText.Foreground = (Brush)FindResource("Theme.TextMuted");
         }
 
+        var drawerAssetKey = MarketPriceHistoryStore.BuildAssetKey(holding.Symbol, holding.AssetType, holding.CurrencyCode);
+        var symbolChanged = !string.Equals(_lastRenderedDrawerAssetKey, drawerAssetKey, StringComparison.OrdinalIgnoreCase);
+
+        if (_viewModel.TryGetCachedChartSeries(holding.Symbol, holding.AssetType, holding.CurrencyCode, _drawerRangeKey, out var memCached)
+            && memCached is not null)
+        {
+            _drawerChartRequestSeq++;
+            _drawerChartCts?.Cancel();
+            _drawerChartCts?.Dispose();
+            _drawerChartCts = null;
+            _lastRenderedDrawerAssetKey = drawerAssetKey;
+            UpdateDrawerPeriodMetrics(holding, memCached.History);
+            DrawerProChart.SetLoading(false);
+            DrawerProChart.SetSeries(
+                memCached.History,
+                holding.CurrencyCode,
+                memCached.HasOhlc,
+                memCached.IsIntraday,
+                holding.AverageCost > 0m ? holding.AverageCost : null,
+                _services.AppSecurityService.IsPrivacyModeEnabled,
+                _drawerRangeKey);
+            return;
+        }
+
         var drawerDays = _drawerRangeKey switch
         {
             "1G" => 7,
@@ -1298,19 +1402,36 @@ public partial class InvestmentsView : UserControl
         };
         var cached = _services.CreateMarketPriceHistoryStore()
             .LoadHistory(holding.Symbol, holding.AssetType, holding.CurrencyCode, drawerDays);
-        UpdateDrawerPeriodMetrics(holding, cached);
+        if (_drawerRangeKey != "1G" && cached.Count >= 2)
+        {
+            _lastRenderedDrawerAssetKey = drawerAssetKey;
+            UpdateDrawerPeriodMetrics(holding, cached);
+            DrawerProChart.SetLoading(false);
+            DrawerProChart.SetSeries(
+                cached,
+                holding.CurrencyCode,
+                holding.AssetType != InvestmentAssetType.Fund,
+                false,
+                holding.AverageCost > 0m ? holding.AverageCost : null,
+                _services.AppSecurityService.IsPrivacyModeEnabled,
+                _drawerRangeKey);
+            return;
+        }
 
-        DrawerProChart.SetSeries(
-            cached,
-            holding.CurrencyCode,
-            holding.AssetType != InvestmentAssetType.Fund,
-            _drawerRangeKey == "1G",
-            holding.AverageCost > 0m ? holding.AverageCost : null,
-            _services.AppSecurityService.IsPrivacyModeEnabled,
-            _drawerRangeKey);
+        if (symbolChanged)
+        {
+            UpdateDrawerPeriodMetrics(holding, []);
+            DrawerProChart.SetSeries(
+                [],
+                holding.CurrencyCode,
+                holding.AssetType != InvestmentAssetType.Fund,
+                _drawerRangeKey == "1G",
+                holding.AverageCost > 0m ? holding.AverageCost : null,
+                _services.AppSecurityService.IsPrivacyModeEnabled,
+                _drawerRangeKey);
+        }
 
-        if (_drawerRangeKey == "1G" || cached.Count < 2)
-            _ = LoadAndBindDrawerChartAsync();
+        _ = LoadAndBindDrawerChartAsync();
     }
 
     private void UpdateDrawerPeriodMetrics(InvestmentHolding holding, IReadOnlyList<MarketPricePoint> history)
@@ -1345,21 +1466,58 @@ public partial class InvestmentsView : UserControl
         _drawerChartCts?.Dispose();
         var cts = CancellationTokenSource.CreateLinkedTokenSource(_viewCts.Token);
         _drawerChartCts = cts;
+        var seq = ++_drawerChartRequestSeq;
+        var requestedRangeKey = _drawerRangeKey;
+        var assetKey = MarketPriceHistoryStore.BuildAssetKey(holding.Symbol, holding.AssetType, holding.CurrencyCode);
 
+        if (_viewModel.TryGetCachedChartSeries(holding.Symbol, holding.AssetType, holding.CurrencyCode, requestedRangeKey, out var memCached)
+            && memCached is not null)
+        {
+            _lastRenderedDrawerAssetKey = assetKey;
+            UpdateDrawerPeriodMetrics(holding, memCached.History);
+            DrawerProChart.SetLoading(false);
+            DrawerProChart.SetSeries(
+                memCached.History,
+                holding.CurrencyCode,
+                memCached.HasOhlc,
+                memCached.IsIntraday,
+                holding.AverageCost > 0m ? holding.AverageCost : null,
+                _services.AppSecurityService.IsPrivacyModeEnabled,
+                requestedRangeKey);
+            return;
+        }
+
+        if (!string.Equals(_lastRenderedDrawerAssetKey, assetKey, StringComparison.OrdinalIgnoreCase))
+        {
+            DrawerProChart.SetSeries(
+                [],
+                holding.CurrencyCode,
+                holding.AssetType != InvestmentAssetType.Fund,
+                requestedRangeKey == "1G",
+                holding.AverageCost > 0m ? holding.AverageCost : null,
+                _services.AppSecurityService.IsPrivacyModeEnabled,
+                requestedRangeKey);
+        }
+
+        DrawerProChart.SetLoading(true);
         try
         {
             var snapshot = await _viewModel.LoadChartSeriesAsync(
                 holding.Symbol,
                 holding.AssetType,
                 holding.CurrencyCode,
-                _drawerRangeKey,
+                requestedRangeKey,
                 cts.Token);
 
-            if (cts.IsCancellationRequested || _viewModel.SelectedHolding?.Id != holding.Id)
+            if (cts.IsCancellationRequested
+                || seq != _drawerChartRequestSeq
+                || _viewModel.SelectedHolding?.Id != holding.Id
+                || !string.Equals(requestedRangeKey, _drawerRangeKey, StringComparison.OrdinalIgnoreCase))
                 return;
 
             if (snapshot is not null)
             {
+                _lastRenderedDrawerAssetKey = assetKey;
                 UpdateDrawerPeriodMetrics(holding, snapshot.History);
                 DrawerProChart.SetSeries(
                     snapshot.History,
@@ -1368,7 +1526,7 @@ public partial class InvestmentsView : UserControl
                     snapshot.IsIntraday,
                     holding.AverageCost > 0m ? holding.AverageCost : null,
                     _services.AppSecurityService.IsPrivacyModeEnabled,
-                    _drawerRangeKey);
+                    requestedRangeKey);
             }
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
@@ -1376,32 +1534,63 @@ public partial class InvestmentsView : UserControl
         }
         catch (Exception ex)
         {
-            StatusText.Text = $"Grafik verisi alınamadı: {ex.Message}";
+            if (seq == _drawerChartRequestSeq)
+                StatusText.Text = $"Grafik verisi alınamadı: {ex.Message}";
+        }
+        finally
+        {
+            if (seq == _drawerChartRequestSeq)
+                DrawerProChart.SetLoading(false);
         }
     }
 
     private void RenderTerminalSidebar(string? preferredSymbol = null)
     {
-        if (WatchlistBox is null || TerminalPortfolioBox is null)
+        if (MarketBrowserList is null || WatchlistBox is null || TerminalPortfolioBox is null)
             return;
 
         var incomeBrush = (Brush)FindResource("Theme.Income");
         var expenseBrush = (Brush)FindResource("Theme.Expense");
         var neutralBrush = (Brush)FindResource("Theme.TextSecondary");
+        var mutedBrush = (Brush)FindResource("Theme.TextMuted");
+        var warningBrush = (Brush)FindResource("Theme.Warning");
         var selectedBg = (Brush)FindResource("Theme.SurfaceElevated");
 
         var watchlist = _viewModel.WatchlistItems;
         var holdings = _viewModel.AllHoldings;
+
+        var marketTabLabel = TryFindResource("Str.Investments.TabMarket")?.ToString() ?? "Piyasa";
+        var watchlistTabLabel = TryFindResource("Str.Investments.TabWatchlist")?.ToString() ?? "Takip Listem";
+        if (MarketBrowserTabButton is not null)
+        {
+            MarketBrowserTabButton.Content = $"{marketTabLabel} ({MarketSymbolCatalog.All.Count})";
+            MarketBrowserTabButton.Tag = !_isWatchlistTabActive ? "Active" : null;
+        }
+        if (MyWatchlistTabButton is not null)
+        {
+            MyWatchlistTabButton.Content = $"{watchlistTabLabel} ({watchlist.Count})";
+            MyWatchlistTabButton.Tag = _isWatchlistTabActive ? "Active" : null;
+        }
+
+        var isSearchActive = _activeSearchResults is not null && !string.IsNullOrWhiteSpace(TerminalSearchBox?.Text);
+        var showMarketBrowser = isSearchActive || !_isWatchlistTabActive;
+        if (MarketBrowserPanel is not null)
+            MarketBrowserPanel.Visibility = showMarketBrowser ? Visibility.Visible : Visibility.Collapsed;
+        if (MyWatchlistPanel is not null)
+            MyWatchlistPanel.Visibility = showMarketBrowser ? Visibility.Collapsed : Visibility.Visible;
 
         if (!string.IsNullOrWhiteSpace(preferredSymbol))
         {
             var cleanPreferred = preferredSymbol.Trim();
             var matchedHolding = holdings.FirstOrDefault(h => h.Symbol.Equals(cleanPreferred, StringComparison.OrdinalIgnoreCase));
             var matchedWatch = watchlist.FirstOrDefault(w => w.Symbol.Equals(cleanPreferred, StringComparison.OrdinalIgnoreCase));
+            var matchedCatalog = MarketSymbolCatalog.Find(cleanPreferred);
             if (matchedHolding is not null)
                 _selectedTerminalTarget = TerminalSelectionTarget.FromHolding(matchedHolding);
             else if (matchedWatch is not null)
                 _selectedTerminalTarget = TerminalSelectionTarget.FromWatchlist(matchedWatch);
+            else if (matchedCatalog is not null)
+                _selectedTerminalTarget = new TerminalSelectionTarget(matchedCatalog.Symbol, matchedCatalog.DisplayName, matchedCatalog.AssetType, matchedCatalog.DefaultCurrency, null, null);
         }
 
         if (_selectedTerminalTarget is null)
@@ -1410,9 +1599,105 @@ public partial class InvestmentsView : UserControl
                 _selectedTerminalTarget = TerminalSelectionTarget.FromWatchlist(watchlist[0]);
             else if (holdings.Count > 0)
                 _selectedTerminalTarget = TerminalSelectionTarget.FromHolding(holdings[0]);
+            else if (MarketSymbolCatalog.All.Count > 0)
+            {
+                var first = MarketSymbolCatalog.All[0];
+                _selectedTerminalTarget = new TerminalSelectionTarget(first.Symbol, first.DisplayName, first.AssetType, first.DefaultCurrency, null, null);
+            }
         }
 
-        TerminalAssetRowVm BuildRow(
+        var starredKeys = new HashSet<string>(
+            watchlist.Select(w => BuildStarKey(w.Symbol, w.AssetType)),
+            StringComparer.OrdinalIgnoreCase);
+
+        var addStarTooltip = TryFindResource("Str.Investments.StarAddTooltip")?.ToString() ?? "Takip listesine ekle";
+        var removeStarTooltip = TryFindResource("Str.Investments.StarRemoveTooltip")?.ToString() ?? "Takip listesinden çıkar";
+
+        // Build "Piyasa" rows (either active search results or selected category catalog slice)
+        IEnumerable<(string Symbol, string Name, InvestmentAssetType AssetType, string Currency, string Group, decimal? LivePrice, decimal? LivePct)> browserSource;
+        if (isSearchActive && _activeSearchResults is not null)
+        {
+            browserSource = _activeSearchResults.Select(r => (
+                r.Symbol,
+                r.DisplayName,
+                r.AssetType,
+                r.CurrencyCode,
+                r.MarketGroup,
+                r.LivePrice,
+                r.DailyChangePercent));
+        }
+        else
+        {
+            var catalogEntries = _selectedMarketCategory is { } cat
+                ? MarketSymbolCatalog.GetByCategory(cat)
+                : MarketSymbolCatalog.All;
+            browserSource = catalogEntries.Select(e => (
+                e.Symbol,
+                e.DisplayName,
+                e.AssetType,
+                e.DefaultCurrency,
+                e.MarketGroup,
+                (decimal?)null,
+                (decimal?)null));
+        }
+
+        var browserRows = new List<MarketBrowserRowVm>();
+        foreach (var item in browserSource)
+        {
+            var assetKey = MarketPriceHistoryStore.BuildAssetKey(item.Symbol, item.AssetType, item.Currency);
+            _terminalQuickQuotes.TryGetValue(assetKey, out var quickQuote);
+            var meta = _viewModel.TryGetQuoteMetadata(item.Symbol, item.AssetType, item.Currency);
+            var spark = _viewModel.TryGetSparkline(item.Symbol, item.AssetType, item.Currency);
+
+            decimal? price = quickQuote?.Price is > 0m
+                ? quickQuote.Price
+                : item.LivePrice is > 0m
+                    ? item.LivePrice
+                    : meta?.Price is > 0m
+                        ? meta.Price
+                        : spark.Count > 0 ? spark[^1].ClosePrice : null;
+
+            decimal? dailyPct = quickQuote?.DailyChangePercent
+                ?? item.LivePct
+                ?? meta?.DailyChangePercent;
+            if (dailyPct is null && spark.Count >= 2 && spark[^2].ClosePrice > 0m)
+                dailyPct = ((spark[^1].ClosePrice - spark[^2].ClosePrice) / spark[^2].ClosePrice) * 100m;
+
+            var priceDisplay = price is > 0m ? FormatPublicUnitMoney(price.Value, item.Currency) : "—";
+            var dailyDisplay = dailyPct is { } pct
+                ? $"{(pct > 0m ? "+" : string.Empty)}{pct:0.##}%"
+                : string.Empty;
+            var trendBrush = dailyPct switch
+            {
+                > 0m => incomeBrush,
+                < 0m => expenseBrush,
+                _ => mutedBrush
+            };
+
+            var isStarred = starredKeys.Contains(BuildStarKey(item.Symbol, item.AssetType));
+            var isSelected = _selectedTerminalTarget is { } cur
+                && cur.Symbol.Equals(item.Symbol, StringComparison.OrdinalIgnoreCase)
+                && cur.AssetType == item.AssetType
+                && cur.CurrencyCode.Equals(item.Currency, StringComparison.OrdinalIgnoreCase);
+
+            browserRows.Add(new MarketBrowserRowVm(
+                item.Symbol,
+                item.Name,
+                item.Group,
+                item.AssetType,
+                item.Currency,
+                priceDisplay,
+                dailyDisplay,
+                trendBrush,
+                isSelected ? selectedBg : Brushes.Transparent,
+                isStarred,
+                isStarred ? "★" : "☆",
+                isStarred ? warningBrush : mutedBrush,
+                isStarred ? removeStarTooltip : addStarTooltip));
+        }
+
+        // Build "Takip Listem" & "Portföy Varlıkları" rows
+        TerminalAssetRowVm BuildWatchRow(
             string symbol,
             string name,
             InvestmentAssetType assetType,
@@ -1421,10 +1706,12 @@ public partial class InvestmentsView : UserControl
             WatchlistItem? watch,
             InvestmentHolding? holding)
         {
+            var assetKey = MarketPriceHistoryStore.BuildAssetKey(symbol, assetType, currencyCode);
+            _terminalQuickQuotes.TryGetValue(assetKey, out var quickQuote);
             var quote = _viewModel.TryGetQuoteMetadata(symbol, assetType, currencyCode);
             var spark = _viewModel.TryGetSparkline(symbol, assetType, currencyCode);
-            var price = quote?.Price ?? fallbackPrice ?? (spark.Count > 0 ? spark[^1].ClosePrice : 0m);
-            var dailyPct = quote?.DailyChangePercent;
+            var price = quickQuote?.Price ?? quote?.Price ?? fallbackPrice ?? (spark.Count > 0 ? spark[^1].ClosePrice : 0m);
+            var dailyPct = quickQuote?.DailyChangePercent ?? quote?.DailyChangePercent;
             if (dailyPct is null && spark.Count >= 2 && spark[^2].ClosePrice > 0m)
                 dailyPct = ((spark[^1].ClosePrice - spark[^2].ClosePrice) / spark[^2].ClosePrice) * 100m;
 
@@ -1435,7 +1722,7 @@ public partial class InvestmentsView : UserControl
                 < 0m => expenseBrush,
                 _ => spark.Count >= 2 && spark[^1].ClosePrice >= spark[0].ClosePrice ? incomeBrush : neutralBrush
             };
-            var priceDisplay = price > 0m ? FormatUnitMoney(price, currencyCode) : "—";
+            var priceDisplay = price > 0m ? FormatPublicUnitMoney(price, currencyCode) : "—";
             var dailyDisplay = dailyPct is { } pct
                 ? $"{(pct > 0m ? "+" : string.Empty)}{pct:0.##}%"
                 : "—";
@@ -1461,24 +1748,54 @@ public partial class InvestmentsView : UserControl
                 holding);
         }
 
-        var watchRows = watchlist
+        var filteredWatchlist = FilterWatchlistItems(watchlist);
+        var watchRows = filteredWatchlist
             .Select(w =>
             {
                 var matchingHolding = holdings.FirstOrDefault(h =>
                     h.Symbol.Equals(w.Symbol, StringComparison.OrdinalIgnoreCase) && h.AssetType == w.AssetType);
-                return BuildRow(w.Symbol, w.Name, w.AssetType, w.CurrencyCode, matchingHolding?.CurrentPrice, w, matchingHolding);
+                return BuildWatchRow(w.Symbol, w.Name, w.AssetType, w.CurrencyCode, matchingHolding?.CurrentPrice, w, matchingHolding);
             })
             .ToList();
 
         var portfolioRows = holdings
-            .Select(h => BuildRow(h.Symbol, h.Name, h.AssetType, h.CurrencyCode, h.CurrentPrice, null, h))
+            .Select(h => BuildWatchRow(h.Symbol, h.Name, h.AssetType, h.CurrencyCode, h.CurrentPrice, null, h))
             .ToList();
 
+        if (TerminalListSummaryText is not null)
+        {
+            var isEn = LocalizationManager.CurrentLanguageCode.StartsWith("en", StringComparison.OrdinalIgnoreCase);
+            if (isSearchActive)
+            {
+                TerminalListSummaryText.Text = isEn
+                    ? $"Search · {browserRows.Count} results"
+                    : $"Arama · {browserRows.Count} sonuç";
+            }
+            else if (showMarketBrowser)
+            {
+                TerminalListSummaryText.Text = FormatCategorySummary(_selectedMarketCategory, browserRows.Count, isEn);
+            }
+            else
+            {
+                TerminalListSummaryText.Text = FormatCategorySummary(_selectedMarketCategory, watchRows.Count, isEn);
+            }
+        }
+
+        _syncingMarketBrowserSelection = true;
         _syncingTerminalSelection = true;
         try
         {
+            MarketBrowserList.ItemsSource = browserRows;
+            if (MarketBrowserEmptyText is not null)
+                MarketBrowserEmptyText.Visibility = browserRows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            MarketBrowserList.SelectedItem = browserRows.FirstOrDefault(r => r.RowBackground == selectedBg);
+
             WatchlistBox.ItemsSource = watchRows;
+            if (WatchlistFilterEmptyText is not null)
+                WatchlistFilterEmptyText.Visibility = watchRows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             TerminalPortfolioBox.ItemsSource = portfolioRows;
+            if (TerminalPortfolioDivider is not null)
+                TerminalPortfolioDivider.Visibility = portfolioRows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             TerminalPortfolioHeaderText.Visibility = portfolioRows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             TerminalPortfolioBox.Visibility = portfolioRows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
@@ -1489,13 +1806,184 @@ public partial class InvestmentsView : UserControl
         }
         finally
         {
+            _syncingMarketBrowserSelection = false;
             _syncingTerminalSelection = false;
         }
 
         UpdateTerminalHeaderVisuals();
     }
 
-    private void UpdateTerminalHeaderVisuals()
+    private IReadOnlyList<WatchlistItem> FilterWatchlistItems(IReadOnlyList<WatchlistItem> watchlist)
+    {
+        if (_legacyWatchlistAssetTypeFilter is { } legacyType)
+        {
+            return watchlist.Where(w =>
+                w.AssetType == legacyType
+                && (legacyType != InvestmentAssetType.Stock || !MarketSymbolCatalog.IsIndexSymbol(w.Symbol))).ToList();
+        }
+
+        if (_selectedMarketCategory is not { } cat)
+            return watchlist;
+
+        return watchlist.Where(w =>
+        {
+            var entry = MarketSymbolCatalog.Find(w.Symbol, w.AssetType);
+            if (entry is not null)
+                return entry.Category == cat;
+
+            return cat switch
+            {
+                MarketCatalogCategory.GlobalIndex => MarketSymbolCatalog.IsIndexSymbol(w.Symbol),
+                MarketCatalogCategory.BistStock => w.AssetType == InvestmentAssetType.Stock && !MarketSymbolCatalog.IsIndexSymbol(w.Symbol) && w.CurrencyCode.Equals("TRY", StringComparison.OrdinalIgnoreCase),
+                MarketCatalogCategory.UsStockAndEtf => w.AssetType == InvestmentAssetType.Stock && !MarketSymbolCatalog.IsIndexSymbol(w.Symbol) && !w.CurrencyCode.Equals("TRY", StringComparison.OrdinalIgnoreCase),
+                MarketCatalogCategory.Crypto => w.AssetType == InvestmentAssetType.Crypto,
+                MarketCatalogCategory.GoldAndCommodity => w.AssetType == InvestmentAssetType.GoldCommodity,
+                MarketCatalogCategory.CurrencyAndPair => w.AssetType == InvestmentAssetType.Currency,
+                MarketCatalogCategory.TefasFund => w.AssetType == InvestmentAssetType.Fund,
+                MarketCatalogCategory.FixedIncome => w.AssetType == InvestmentAssetType.FixedIncome,
+                _ => true
+            };
+        }).ToList();
+    }
+
+    private static string BuildStarKey(string symbol, InvestmentAssetType assetType) =>
+        $"{symbol.Trim().ToUpperInvariant()}|{(int)assetType}";
+
+    private static string FormatCategorySummary(MarketCatalogCategory? category, int count, bool isEn) => category switch
+    {
+        MarketCatalogCategory.BistStock => isEn ? $"BIST · {count} stocks" : $"BIST · {count} hisse",
+        MarketCatalogCategory.UsStockAndEtf => isEn ? $"US · {count} assets" : $"ABD · {count} varlık",
+        MarketCatalogCategory.Crypto => isEn ? $"Crypto · {count} assets" : $"Kripto · {count} varlık",
+        MarketCatalogCategory.GoldAndCommodity => isEn ? $"Gold & Comm. · {count} assets" : $"Altın & Emtia · {count} varlık",
+        MarketCatalogCategory.CurrencyAndPair => isEn ? $"FX · {count} pairs" : $"Döviz · {count} parite",
+        MarketCatalogCategory.TefasFund => isEn ? $"TEFAS · {count} funds" : $"Fon · {count} varlık",
+        MarketCatalogCategory.GlobalIndex => isEn ? $"Indices · {count} items" : $"Endeks · {count} varlık",
+        MarketCatalogCategory.FixedIncome => isEn ? $"Fixed Income · {count} items" : $"Tahvil · {count} varlık",
+        _ => isEn ? $"All · {count} assets" : $"Tümü · {count} varlık"
+    };
+
+    private void MarketBrowserTab_Click(object sender, RoutedEventArgs e) => SwitchTerminalSidebarMode(showWatchlist: false);
+
+    private void MyWatchlistTab_Click(object sender, RoutedEventArgs e) => SwitchTerminalSidebarMode(showWatchlist: true);
+
+    internal void SwitchTerminalSidebarMode(bool showWatchlist)
+    {
+        _isWatchlistTabActive = showWatchlist;
+        RenderTerminalSidebar();
+        if (!showWatchlist && !_database.IsTestDatabase)
+            _ = LoadCategoryQuickQuotesAsync(_selectedMarketCategory);
+    }
+
+    private void WatchFilterChip_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button btn) return;
+        var param = btn.CommandParameter as string;
+        MarketCatalogCategory? category = !string.IsNullOrWhiteSpace(param) && Enum.TryParse<MarketCatalogCategory>(param, out var parsed)
+            ? parsed
+            : null;
+        SetMarketCategoryFilter(category);
+    }
+
+    internal void SetMarketCategoryFilter(MarketCatalogCategory? category)
+    {
+        _selectedMarketCategory = category;
+        _legacyWatchlistAssetTypeFilter = null;
+        SyncWatchlistFilterChipUi();
+        RenderTerminalSidebar();
+        if (!_database.IsTestDatabase && !_isWatchlistTabActive)
+            _ = LoadCategoryQuickQuotesAsync(category);
+    }
+
+    internal void SetWatchlistIndexFilter() => SetMarketCategoryFilter(MarketCatalogCategory.GlobalIndex);
+
+    internal void SetWatchlistTypeFilter(InvestmentAssetType? assetType)
+    {
+        _legacyWatchlistAssetTypeFilter = assetType;
+        _selectedMarketCategory = assetType switch
+        {
+            InvestmentAssetType.Stock => MarketCatalogCategory.BistStock,
+            InvestmentAssetType.Crypto => MarketCatalogCategory.Crypto,
+            InvestmentAssetType.GoldCommodity => MarketCatalogCategory.GoldAndCommodity,
+            InvestmentAssetType.Currency => MarketCatalogCategory.CurrencyAndPair,
+            InvestmentAssetType.Fund => MarketCatalogCategory.TefasFund,
+            InvestmentAssetType.FixedIncome => MarketCatalogCategory.FixedIncome,
+            _ => null
+        };
+        SyncWatchlistFilterChipUi();
+        RenderTerminalSidebar();
+        if (!_database.IsTestDatabase && !_isWatchlistTabActive)
+            _ = LoadCategoryQuickQuotesAsync(_selectedMarketCategory);
+    }
+
+    private void SyncWatchlistFilterChipUi()
+    {
+        if (WatchFilterAllButton is null) return;
+        WatchFilterAllButton.Tag = _selectedMarketCategory is null ? "Active" : null;
+        if (WatchFilterBistButton is not null)
+            WatchFilterBistButton.Tag = _selectedMarketCategory == MarketCatalogCategory.BistStock ? "Active" : null;
+        if (WatchFilterUsButton is not null)
+            WatchFilterUsButton.Tag = _selectedMarketCategory == MarketCatalogCategory.UsStockAndEtf ? "Active" : null;
+        WatchFilterCryptoButton.Tag = _selectedMarketCategory == MarketCatalogCategory.Crypto ? "Active" : null;
+        WatchFilterGoldButton.Tag = _selectedMarketCategory == MarketCatalogCategory.GoldAndCommodity ? "Active" : null;
+        WatchFilterCurrencyButton.Tag = _selectedMarketCategory == MarketCatalogCategory.CurrencyAndPair ? "Active" : null;
+        WatchFilterFundButton.Tag = _selectedMarketCategory == MarketCatalogCategory.TefasFund ? "Active" : null;
+        if (WatchFilterIndexButton is not null)
+            WatchFilterIndexButton.Tag = _selectedMarketCategory == MarketCatalogCategory.GlobalIndex ? "Active" : null;
+    }
+
+    private async Task LoadCategoryQuickQuotesAsync(MarketCatalogCategory? category)
+    {
+        if (_database.IsTestDatabase || _viewCts.IsCancellationRequested)
+            return;
+
+        _categoryQuotesCts?.Cancel();
+        _categoryQuotesCts?.Dispose();
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(_viewCts.Token);
+        _categoryQuotesCts = cts;
+        var seq = ++_categoryQuotesSeq;
+
+        if (TerminalQuickPriceStatusText is not null)
+            TerminalQuickPriceStatusText.Text = "...";
+
+        try
+        {
+            var quotes = await _services.MarketDiscoveryService.GetCategoryQuickQuotesAsync(category, maxLiveFetchCount: 12, cts.Token);
+            if (cts.IsCancellationRequested || seq != _categoryQuotesSeq || TerminalTabPanel?.Visibility != Visibility.Visible)
+                return;
+
+            var updated = false;
+            foreach (var kvp in quotes)
+            {
+                if (kvp.Value.Price > 0m)
+                {
+                    _terminalQuickQuotes[kvp.Key] = kvp.Value;
+                    updated = true;
+                }
+            }
+
+            if (updated)
+                RenderTerminalSidebar();
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+        }
+        catch
+        {
+            // Keep cached/placeholder rows silently
+        }
+        finally
+        {
+            if (seq == _categoryQuotesSeq && TerminalQuickPriceStatusText is not null)
+                TerminalQuickPriceStatusText.Text = string.Empty;
+        }
+    }
+
+    private static bool IsSameTerminalTarget(TerminalSelectionTarget a, TerminalSelectionTarget b) =>
+        a.Symbol.Equals(b.Symbol, StringComparison.OrdinalIgnoreCase)
+        && a.AssetType == b.AssetType
+        && a.CurrencyCode.Equals(b.CurrencyCode, StringComparison.OrdinalIgnoreCase);
+
+    private void UpdateTerminalHeaderVisuals(MarketPriceQuote? quoteOverride = null)
     {
         if (_selectedTerminalTarget is not { } target)
         {
@@ -1510,7 +1998,19 @@ public partial class InvestmentsView : UserControl
 
         var matchingHolding = target.Holding ?? _viewModel.AllHoldings.FirstOrDefault(h =>
             h.Symbol.Equals(target.Symbol, StringComparison.OrdinalIgnoreCase) && h.AssetType == target.AssetType);
-        var quote = _viewModel.TryGetQuoteMetadata(target.Symbol, target.AssetType, target.CurrencyCode);
+        var quote = quoteOverride is not null
+            ? new MarketQuoteMetadata(
+                quoteOverride.Symbol,
+                target.AssetType,
+                quoteOverride.CurrencyCode,
+                quoteOverride.Price,
+                quoteOverride.PreviousClose,
+                quoteOverride.DailyChangePercent,
+                quoteOverride.Source,
+                quoteOverride.DelayBadge,
+                quoteOverride.UpdatedAtUtc,
+                quoteOverride.ResolvedName)
+            : _viewModel.TryGetQuoteMetadata(target.Symbol, target.AssetType, target.CurrencyCode);
         var spark = _viewModel.TryGetSparkline(target.Symbol, target.AssetType, target.CurrencyCode);
 
         TerminalSymbolText.Text = target.Symbol;
@@ -1544,11 +2044,27 @@ public partial class InvestmentsView : UserControl
             : TryFindResource("Str.Investments.AddToPortfolioBtn")?.ToString() ?? "+ Portföye Ekle";
     }
 
-    private async Task LoadAndBindTerminalChartAsync()
+    internal Task RequestTerminalTimeframeAsync(string rangeKey)
     {
+        _terminalRangeKey = rangeKey;
+        return LoadAndBindTerminalChartAsync();
+    }
+
+    internal async Task LoadAndBindTerminalChartAsync(bool forceLive = false)
+    {
+        _terminalChartCts?.Cancel();
+        _terminalChartCts?.Dispose();
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(_viewCts.Token);
+        _terminalChartCts = cts;
+        var seq = ++_terminalChartRequestSeq;
+        var requestedRangeKey = _terminalRangeKey;
+
         if (_selectedTerminalTarget is not { } target)
         {
-            TerminalProChart.SetSeries([], "TRY", false, false, null, _services.AppSecurityService.IsPrivacyModeEnabled, _terminalRangeKey);
+            _lastRenderedTerminalAssetKey = null;
+            ResetTerminalStatsStrip();
+            TerminalProChart.SetLoading(false);
+            TerminalProChart.SetSeries([], "TRY", false, false, null, _services.AppSecurityService.IsPrivacyModeEnabled, requestedRangeKey);
             return;
         }
 
@@ -1556,51 +2072,114 @@ public partial class InvestmentsView : UserControl
         var matchingHolding = target.Holding ?? _viewModel.AllHoldings.FirstOrDefault(h =>
             h.Symbol.Equals(target.Symbol, StringComparison.OrdinalIgnoreCase) && h.AssetType == target.AssetType);
         var avgCost = matchingHolding is { AverageCost: > 0m } ? matchingHolding.AverageCost : (decimal?)null;
+        var isPrivacy = _services.AppSecurityService.IsPrivacyModeEnabled;
+        var targetKey = MarketPriceHistoryStore.BuildAssetKey(target.Symbol, target.AssetType, target.CurrencyCode);
 
-        var days = _terminalRangeKey switch
+        // 1. Instant 0ms hit from 90s in-memory OHLCV cache
+        if (!forceLive && _viewModel.TryGetCachedChartSeries(target.Symbol, target.AssetType, target.CurrencyCode, requestedRangeKey, out var memCached)
+            && memCached is not null)
         {
-            "1G" => 7,
-            "1H" => 7,
+            _lastRenderedTerminalAssetKey = targetKey;
+            UpdateTerminalHeaderVisuals(memCached.Quote);
+            UpdateTerminalStatsStripFromHistory(target, memCached.History, memCached.Quote);
+            TerminalProChart.SetLoading(false);
+            TerminalProChart.SetSeries(
+                memCached.History,
+                target.CurrencyCode,
+                memCached.HasOhlc,
+                memCached.IsIntraday,
+                avgCost,
+                isPrivacy,
+                requestedRangeKey);
+            if (!_database.IsTestDatabase)
+                _ = EnrichTerminalStatsAsync(target, memCached.History, seq, cts.Token);
+            return;
+        }
+
+        var days = requestedRangeKey switch
+        {
+            "1G" => target.AssetType == InvestmentAssetType.Fund ? 30 : 7,
+            "1H" => target.AssetType == InvestmentAssetType.Fund ? 30 : 7,
             "1A" => 30,
             "3A" => 90,
             _ => 365
         };
+
         var cached = _services.CreateMarketPriceHistoryStore()
             .LoadHistory(target.Symbol, target.AssetType, target.CurrencyCode, days);
-        if (cached.Count >= 2 && _terminalRangeKey != "1G")
+        if (!forceLive && cached.Count >= 2 && (requestedRangeKey != "1G" || target.AssetType == InvestmentAssetType.Fund))
         {
+            var meta = _viewModel.TryGetQuoteMetadata(target.Symbol, target.AssetType, target.CurrencyCode);
+            var quote = new MarketPriceQuote(
+                target.Symbol,
+                target.CurrencyCode,
+                meta?.Price ?? cached[^1].ClosePrice,
+                meta?.SourceName ?? "Önbellek",
+                meta?.LastUpdatedUtc ?? DateTime.UtcNow,
+                meta?.PreviousClose,
+                meta?.DailyChangePercent,
+                meta?.DelayBadge ?? "Kayıtlı",
+                meta?.ResolvedName);
+            _services.ChartSeriesCache.Set(target.Symbol, target.AssetType, target.CurrencyCode, requestedRangeKey,
+                new MarketAssetSnapshot(quote, cached, target.AssetType != InvestmentAssetType.Fund, false));
+
+            _lastRenderedTerminalAssetKey = targetKey;
+            UpdateTerminalHeaderVisuals(quote);
+            UpdateTerminalStatsStripFromHistory(target, cached, quote);
+            TerminalProChart.SetLoading(false);
             TerminalProChart.SetSeries(
                 cached,
                 target.CurrencyCode,
                 target.AssetType != InvestmentAssetType.Fund,
                 false,
                 avgCost,
-                _services.AppSecurityService.IsPrivacyModeEnabled,
-                _terminalRangeKey);
+                isPrivacy,
+                requestedRangeKey);
+            if (!_database.IsTestDatabase)
+                _ = EnrichTerminalStatsAsync(target, cached, seq, cts.Token);
             return;
         }
 
-        _terminalChartCts?.Cancel();
-        _terminalChartCts?.Dispose();
-        var cts = CancellationTokenSource.CreateLinkedTokenSource(_viewCts.Token);
-        _terminalChartCts = cts;
+        // Switching to a new symbol on cache miss: clear old OHLC/indicators AND stats strip immediately so stale data never sticks
+        if (!string.Equals(_lastRenderedTerminalAssetKey, targetKey, StringComparison.OrdinalIgnoreCase))
+        {
+            ResetTerminalStatsStrip();
+            TerminalProChart.SetSeries(
+                [],
+                target.CurrencyCode,
+                target.AssetType != InvestmentAssetType.Fund,
+                requestedRangeKey == "1G",
+                avgCost,
+                isPrivacy,
+                requestedRangeKey);
+        }
 
+        TerminalProChart.SetLoading(true);
         try
         {
             var snapshot = await _viewModel.LoadChartSeriesAsync(
                 target.Symbol,
                 target.AssetType,
                 target.CurrencyCode,
-                _terminalRangeKey,
+                requestedRangeKey,
+                bypassCache: forceLive,
                 cts.Token);
 
-            if (cts.IsCancellationRequested || _selectedTerminalTarget?.Symbol != target.Symbol)
+            if (cts.IsCancellationRequested
+                || seq != _terminalChartRequestSeq
+                || _selectedTerminalTarget is null
+                || !IsSameTerminalTarget(_selectedTerminalTarget, target)
+                || !string.Equals(requestedRangeKey, _terminalRangeKey, StringComparison.OrdinalIgnoreCase))
                 return;
 
             if (snapshot is not null)
             {
-                RenderTerminalSidebar(target.Symbol);
-                UpdateTerminalHeaderVisuals();
+                _lastRenderedTerminalAssetKey = targetKey;
+                if (snapshot.Quote.Price > 0m)
+                    _terminalQuickQuotes[targetKey] = snapshot.Quote;
+                RenderTerminalSidebar();
+                UpdateTerminalHeaderVisuals(snapshot.Quote);
+                UpdateTerminalStatsStripFromHistory(target, snapshot.History, snapshot.Quote);
                 TerminalProChart.SetSeries(
                     snapshot.History,
                     target.CurrencyCode,
@@ -1608,10 +2187,14 @@ public partial class InvestmentsView : UserControl
                     snapshot.IsIntraday,
                     avgCost,
                     _services.AppSecurityService.IsPrivacyModeEnabled,
-                    _terminalRangeKey);
+                    requestedRangeKey);
+                if (!_database.IsTestDatabase)
+                    _ = EnrichTerminalStatsAsync(target, snapshot.History, seq, cts.Token);
             }
             else if (cached.Count > 0)
             {
+                _lastRenderedTerminalAssetKey = targetKey;
+                UpdateTerminalStatsStripFromHistory(target, cached, null);
                 TerminalProChart.SetSeries(
                     cached,
                     target.CurrencyCode,
@@ -1619,7 +2202,12 @@ public partial class InvestmentsView : UserControl
                     false,
                     avgCost,
                     _services.AppSecurityService.IsPrivacyModeEnabled,
-                    _terminalRangeKey);
+                    requestedRangeKey);
+            }
+            else
+            {
+                _lastRenderedTerminalAssetKey = targetKey;
+                ResetTerminalStatsStrip();
             }
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
@@ -1627,7 +2215,79 @@ public partial class InvestmentsView : UserControl
         }
         catch (Exception ex)
         {
-            StatusText.Text = $"Terminal grafik verisi alınamadı: {ex.Message}";
+            if (seq == _terminalChartRequestSeq)
+                StatusText.Text = $"Terminal grafik verisi alınamadı: {ex.Message}";
+        }
+        finally
+        {
+            if (seq == _terminalChartRequestSeq)
+                TerminalProChart.SetLoading(false);
+        }
+    }
+
+    private void MarketBrowserList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingMarketBrowserSelection || MarketBrowserList.SelectedItem is not MarketBrowserRowVm row)
+            return;
+
+        if (row.AssetType == InvestmentAssetType.Fund && _selectedMarketCategory == MarketCatalogCategory.TefasFund)
+            CancelCategoryQuotesQueue();
+
+        var matchingWatch = _viewModel.WatchlistItems.FirstOrDefault(w =>
+            w.Symbol.Equals(row.Symbol, StringComparison.OrdinalIgnoreCase) && w.AssetType == row.AssetType);
+        var matchingHolding = _viewModel.AllHoldings.FirstOrDefault(h =>
+            h.Symbol.Equals(row.Symbol, StringComparison.OrdinalIgnoreCase) && h.AssetType == row.AssetType);
+        _selectedTerminalTarget = new TerminalSelectionTarget(row.Symbol, row.Name, row.AssetType, row.CurrencyCode, matchingWatch, matchingHolding);
+        RenderTerminalSidebar();
+        _ = LoadAndBindTerminalChartAsync();
+    }
+
+    private void CancelCategoryQuotesQueue()
+    {
+        _categoryQuotesSeq++;
+        _categoryQuotesCts?.Cancel();
+        if (TerminalQuickPriceStatusText is not null)
+            TerminalQuickPriceStatusText.Text = string.Empty;
+    }
+
+    private void ToggleFavoriteStar_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (sender is not Button { Tag: MarketBrowserRowVm row })
+            return;
+
+        ToggleWatchlistStarForSymbol(row.Symbol, row.Name, row.AssetType, row.CurrencyCode);
+    }
+
+    internal bool ToggleWatchlistStarForSymbol(string symbol, string displayName, InvestmentAssetType assetType, string currencyCode)
+    {
+        var existing = _viewModel.WatchlistItems.FirstOrDefault(w =>
+            w.Symbol.Equals(symbol, StringComparison.OrdinalIgnoreCase) && w.AssetType == assetType);
+        if (existing is not null)
+        {
+            _viewModel.RemoveWatchlistSymbol(symbol, assetType);
+            if (_selectedTerminalTarget is not null
+                && _selectedTerminalTarget.Symbol.Equals(symbol, StringComparison.OrdinalIgnoreCase)
+                && _selectedTerminalTarget.AssetType == assetType)
+            {
+                _selectedTerminalTarget = _selectedTerminalTarget with { Watch = null };
+            }
+            RenderTerminalSidebar();
+            StatusText.Text = $"{symbol} takip listesinden çıkarıldı.";
+            return false;
+        }
+
+        try
+        {
+            _viewModel.AddWatchlistItem(new WatchlistItemInput(symbol, displayName, assetType, currencyCode));
+            RenderTerminalSidebar();
+            StatusText.Text = $"{symbol} takip listesine eklendi.";
+            return true;
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = ex.Message;
+            return false;
         }
     }
 
@@ -1635,6 +2295,9 @@ public partial class InvestmentsView : UserControl
     {
         if (_syncingTerminalSelection || WatchlistBox.SelectedItem is not TerminalAssetRowVm row)
             return;
+
+        if (row.AssetType == InvestmentAssetType.Fund && _selectedMarketCategory == MarketCatalogCategory.TefasFund)
+            CancelCategoryQuotesQueue();
 
         _selectedTerminalTarget = row.Watch is not null
             ? TerminalSelectionTarget.FromWatchlist(row.Watch)
@@ -1655,108 +2318,63 @@ public partial class InvestmentsView : UserControl
         _ = LoadAndBindTerminalChartAsync();
     }
 
-    private void WatchAssetTypeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    internal Task PreviewWatchCatalogSelectionAsync()
     {
-        if (IsInitialized)
-            PopulateWatchCatalog();
+        if (_pendingTestCatalogEntry is not { } entry)
+            return Task.CompletedTask;
+
+        var matchingWatch = _viewModel.WatchlistItems.FirstOrDefault(w =>
+            w.Symbol.Equals(entry.Symbol, StringComparison.OrdinalIgnoreCase) && w.AssetType == entry.AssetType);
+        var matchingHolding = _viewModel.AllHoldings.FirstOrDefault(h =>
+            h.Symbol.Equals(entry.Symbol, StringComparison.OrdinalIgnoreCase) && h.AssetType == entry.AssetType);
+        _selectedTerminalTarget = new TerminalSelectionTarget(
+            entry.Symbol,
+            entry.DisplayName,
+            entry.AssetType,
+            entry.DefaultCurrency,
+            matchingWatch,
+            matchingHolding);
+        RenderTerminalSidebar();
+        return LoadAndBindTerminalChartAsync();
     }
 
-    private void PopulateWatchCatalog()
+    internal void SelectWatchCatalogForTest(InvestmentAssetType assetType, string symbol)
     {
-        if (WatchCatalogCombo is null) return;
-        var selectedType = (WatchAssetTypeCombo.SelectedItem as AssetFilterOption)?.AssetType ?? InvestmentAssetType.Stock;
-        WatchCatalogCombo.Items.Clear();
-        foreach (var entry in MarketSymbolCatalog.GetByAssetType(selectedType))
-        {
-            WatchCatalogCombo.Items.Add(new WatchCatalogOption(entry, entry.DisplayLabel, IsCustomSentinel: false));
-        }
-
-        var customLabel = TryFindResource("Str.InvestmentDialog.CustomCodeOption")?.ToString()
-            ?? "Listede yok / Özel kod gir...";
-        WatchCatalogCombo.Items.Add(new WatchCatalogOption(null, customLabel, IsCustomSentinel: true));
-        WatchCatalogCombo.SelectedIndex = 0;
-    }
-
-    private void WatchCatalogCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (WatchCustomRow is null || WatchCatalogCombo.SelectedItem is not WatchCatalogOption option)
-            return;
-
-        WatchCustomRow.Visibility = option.IsCustomSentinel ? Visibility.Visible : Visibility.Collapsed;
-        if (!option.IsCustomSentinel && option.Entry is { } entry)
-            WatchCurrencyBox.SelectedItem = entry.DefaultCurrency;
-        else
-            WatchSymbolBox.Focus();
-    }
-
-    private async void AddWatchlist_Click(object sender, RoutedEventArgs e)
-    {
-        var selectedType = (WatchAssetTypeCombo.SelectedItem as AssetFilterOption)?.AssetType ?? InvestmentAssetType.Stock;
-        var selectedOption = WatchCatalogCombo.SelectedItem as WatchCatalogOption;
-
-        string rawSymbol;
-        string currency;
-        string resolvedName;
-
-        if (selectedOption is { IsCustomSentinel: false, Entry: { } entry })
-        {
-            rawSymbol = entry.Symbol;
-            currency = entry.DefaultCurrency;
-            resolvedName = entry.DisplayName;
-        }
-        else
-        {
-            rawSymbol = (WatchSymbolBox.Text ?? string.Empty).Trim().ToUpperInvariant();
-            if (rawSymbol.Length == 0)
-            {
-                MessageBox.Show(Window.GetWindow(this), "Takip etmek istediğiniz sembolü seçin veya yazın (örn. THYAO, BTC, GAU, AFT).",
-                    "Takip Listesi", MessageBoxButton.OK, MessageBoxImage.Information);
-                WatchSymbolBox.Focus();
-                return;
-            }
-            currency = (WatchCurrencyBox.SelectedItem as string)?.Trim().ToUpperInvariant() is { Length: 3 } c ? c : "TRY";
-            resolvedName = rawSymbol;
-        }
-
-        AddWatchlistButton.IsEnabled = false;
-        try
-        {
-            var snap = await _viewModel.LookupSymbolAsync(rawSymbol, selectedType, currency, _viewCts.Token);
-            if (snap is { Quote.Price: > 0m })
-            {
-                _services.CreateMarketPriceHistoryStore().UpsertSnapshotBatch([(selectedType, snap)]);
-                if (selectedOption is not { IsCustomSentinel: false, Entry: not null } && !string.IsNullOrWhiteSpace(snap.Quote.ResolvedName))
-                    resolvedName = snap.Quote.ResolvedName!;
-                currency = snap.Quote.CurrencyCode;
-            }
-
-            _viewModel.AddWatchlistItem(new WatchlistItemInput(rawSymbol, resolvedName, selectedType, currency));
-            WatchSymbolBox.Text = string.Empty;
-            _selectedTerminalTarget = new TerminalSelectionTarget(rawSymbol, resolvedName, selectedType, currency, null, null);
-            RenderTerminalSidebar(rawSymbol);
-            await LoadAndBindTerminalChartAsync();
-            StatusText.Text = $"{rawSymbol} takip listesine eklendi.";
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show(Window.GetWindow(this), ex.Message, "Takip Listesi", MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
-        finally
-        {
-            AddWatchlistButton.IsEnabled = true;
-        }
+        _pendingTestCatalogEntry = MarketSymbolCatalog.Find(symbol, assetType);
+        if (assetType is InvestmentAssetType.Stock or InvestmentAssetType.Crypto or InvestmentAssetType.GoldCommodity or InvestmentAssetType.Currency or InvestmentAssetType.Fund)
+            SetWatchlistTypeFilter(assetType);
     }
 
     private void RemoveWatchlistItem_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button { Tag: int id } || id <= 0)
+        e.Handled = true;
+        if (sender is not Button btn)
             return;
 
-        _viewModel.RemoveWatchlistItem(id);
-        if (_selectedTerminalTarget?.Watch?.Id == id)
-            _selectedTerminalTarget = null;
-        RenderTerminalSidebar();
-        _ = LoadAndBindTerminalChartAsync();
+        if (btn.Tag is TerminalAssetRowVm row)
+        {
+            if (row.WatchlistId > 0)
+                _viewModel.RemoveWatchlistItem(row.WatchlistId);
+            _viewModel.RemoveWatchlistSymbol(row.Symbol, row.AssetType);
+            if (_selectedTerminalTarget is not null
+                && _selectedTerminalTarget.Symbol.Equals(row.Symbol, StringComparison.OrdinalIgnoreCase)
+                && _selectedTerminalTarget.AssetType == row.AssetType)
+            {
+                _selectedTerminalTarget = _selectedTerminalTarget with { Watch = null };
+            }
+            RenderTerminalSidebar();
+            StatusText.Text = $"{row.Symbol} takip listesinden çıkarıldı.";
+            return;
+        }
+
+        if (btn.Tag is int id && id > 0)
+        {
+            _viewModel.RemoveWatchlistItem(id);
+            if (_selectedTerminalTarget?.Watch?.Id == id)
+                _selectedTerminalTarget = _selectedTerminalTarget with { Watch = null };
+            RenderTerminalSidebar();
+            StatusText.Text = "Sembol takip listesinden çıkarıldı.";
+        }
     }
 
     private async void TerminalRefreshSingle_Click(object sender, RoutedEventArgs e)
@@ -1777,11 +2395,7 @@ public partial class InvestmentsView : UserControl
             }
             else
             {
-                var snap = await _viewModel.LoadChartSeriesAsync(target.Symbol, target.AssetType, target.CurrencyCode, _terminalRangeKey, _viewCts.Token);
-                if (snap is { Quote.Price: > 0m })
-                    _services.CreateMarketPriceHistoryStore().UpsertSnapshotBatch([(target.AssetType, snap)]);
-                RenderTerminalSidebar(target.Symbol);
-                await LoadAndBindTerminalChartAsync();
+                await LoadAndBindTerminalChartAsync(forceLive: true);
             }
         }
         finally
@@ -1832,7 +2446,7 @@ public partial class InvestmentsView : UserControl
         }
         catch (Exception ex)
         {
-            MessageBox.Show(Window.GetWindow(this), $"Yatırım kaydı eklenemedi.\n\n{ex.Message}",
+            ThemedMessageDialog.Show(Window.GetWindow(this), $"Yatırım kaydı eklenemedi.\n\n{ex.Message}",
                 "Portföye Ekle", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -1887,16 +2501,402 @@ public partial class InvestmentsView : UserControl
         WatchlistItem? Watch,
         InvestmentHolding? Holding);
 
-    private sealed record WatchCatalogOption(MarketCatalogEntry? Entry, string DisplayLabel, bool IsCustomSentinel)
-    {
-        public override string ToString() => DisplayLabel;
-    }
-
     private sealed record AutoRefreshChoice(int Minutes, string Label)
     {
         public override string ToString() => Label;
     }
-    private sealed record AssetFilterOption(InvestmentAssetType? AssetType, string Label)
+
+    private void TerminalSearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (MarketBrowserList is null)
+            return;
+
+        var q = (TerminalSearchBox.Text ?? string.Empty).Trim();
+        if (ClearTerminalSearchButton is not null)
+            ClearTerminalSearchButton.Visibility = q.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        _terminalSearchTimer.Stop();
+        _terminalSearchCts?.Cancel();
+        if (q.Length == 0)
+        {
+            _activeSearchResults = null;
+            RenderTerminalSidebar();
+            return;
+        }
+
+        // 0ms immediate local 198-asset catalog matches right in the unified main list
+        _activeSearchResults = _services.MarketDiscoveryService.SearchLocal(q, 40);
+        RenderTerminalSidebar();
+
+        if (!_database.IsTestDatabase && q.Length >= 2)
+            _terminalSearchTimer.Start();
+    }
+
+    private void ClearTerminalSearch_Click(object sender, RoutedEventArgs e)
+    {
+        if (TerminalSearchBox is null) return;
+        TerminalSearchBox.Text = string.Empty;
+        TerminalSearchBox.Focus();
+    }
+
+    private async void OnTerminalSearchTimerTick(object? sender, EventArgs e)
+    {
+        _terminalSearchTimer.Stop();
+        var q = (TerminalSearchBox.Text ?? string.Empty).Trim();
+        if (q.Length < 2 || _viewCts.IsCancellationRequested)
+            return;
+
+        _terminalSearchCts?.Cancel();
+        _terminalSearchCts?.Dispose();
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(_viewCts.Token);
+        _terminalSearchCts = cts;
+        var seq = ++_terminalSearchSeq;
+
+        try
+        {
+            var results = await _services.MarketDiscoveryService.SearchAsync(q, cts.Token, limit: 30);
+            if (cts.IsCancellationRequested || seq != _terminalSearchSeq)
+                return;
+
+            foreach (var r in results)
+            {
+                if (r.LivePrice is > 0m)
+                {
+                    var key = MarketPriceHistoryStore.BuildAssetKey(r.Symbol, r.AssetType, r.CurrencyCode);
+                    _terminalQuickQuotes[key] = new MarketPriceQuote(r.Symbol, r.CurrencyCode, r.LivePrice.Value, r.SourceBadge, DateTime.UtcNow, null, r.DailyChangePercent, "Canlı", r.DisplayName);
+                }
+            }
+
+            _activeSearchResults = results;
+            RenderTerminalSidebar();
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch
+        {
+            // Keep local results silently
+        }
+    }
+
+    private void RenderMarketPulseFromCache()
+    {
+        if (MarketPulseList is null) return;
+        var defs = new (string Symbol, string ShortLabel, string Name, InvestmentAssetType Type, string Currency)[]
+        {
+            ("XU100.IS", "BIST 100", "BIST 100 Endeksi", InvestmentAssetType.Stock, "TRY"),
+            ("^GSPC", "S&P 500", "S&P 500 Endeksi", InvestmentAssetType.Stock, "USD"),
+            ("USD", "USD/TRY", "Amerikan Doları", InvestmentAssetType.Currency, "TRY"),
+            ("EUR", "EUR/TRY", "Euro", InvestmentAssetType.Currency, "TRY"),
+            ("GAU", "Gram Altın", "Gram Altın (TRY)", InvestmentAssetType.GoldCommodity, "TRY"),
+            ("GC=F", "Ons Altın", "Ons Altın (USD)", InvestmentAssetType.GoldCommodity, "USD"),
+            ("BTC", "BTC", "Bitcoin", InvestmentAssetType.Crypto, "USD"),
+            ("ETH", "ETH", "Ethereum", InvestmentAssetType.Crypto, "USD")
+        };
+
+        var items = defs.Select(d =>
+        {
+            var meta = _viewModel.TryGetQuoteMetadata(d.Symbol, d.Type, d.Currency);
+            var price = meta?.Price;
+            var pct = meta?.DailyChangePercent;
+            return ToPulseChipVm(new MarketPulseItem(d.Symbol, d.ShortLabel, d.Name, d.Type, d.Currency, price, pct, MarketSymbolCatalog.IsIndexSymbol(d.Symbol)));
+        }).ToList();
+        MarketPulseList.ItemsSource = items;
+    }
+
+    private async Task LoadMarketPulseAsync(bool forceRefresh)
+    {
+        try
+        {
+            var pulse = await _services.MarketDiscoveryService.GetMarketPulseAsync(_viewCts.Token, forceRefresh);
+            if (_viewCts.IsCancellationRequested || MarketPulseList is null || pulse.Count == 0)
+                return;
+            foreach (var p in pulse)
+            {
+                if (p.Price is > 0m)
+                {
+                    var key = MarketPriceHistoryStore.BuildAssetKey(p.Symbol, p.AssetType, p.CurrencyCode);
+                    _terminalQuickQuotes[key] = new MarketPriceQuote(p.Symbol, p.CurrencyCode, p.Price.Value, "Pulse", DateTime.UtcNow, null, p.DailyChangePercent, "Canlı", p.DisplayName);
+                }
+            }
+            MarketPulseList.ItemsSource = pulse.Select(ToPulseChipVm).ToList();
+            if (TerminalTabPanel?.Visibility == Visibility.Visible)
+                RenderTerminalSidebar();
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch
+        {
+            // Keep cached pulse silently
+        }
+    }
+
+    private PulseChipVm ToPulseChipVm(MarketPulseItem item)
+    {
+        var priceText = item.Price is > 0m ? FormatPublicUnitMoney(item.Price.Value, item.CurrencyCode) : "—";
+        var pctText = item.DailyChangePercent is { } pct ? $"{(pct > 0m ? "+" : string.Empty)}{pct:0.##}%" : "";
+        var brush = item.DailyChangePercent switch
+        {
+            > 0m => (Brush)FindResource("Theme.Income"),
+            < 0m => (Brush)FindResource("Theme.Expense"),
+            _ => (Brush)FindResource("Theme.TextMuted")
+        };
+        return new PulseChipVm(item.Symbol, item.ShortLabel, item.DisplayName, item.AssetType, item.CurrencyCode, priceText, pctText, brush);
+    }
+
+    private void MarketPulseChip_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: PulseChipVm chip })
+            return;
+
+        var matchingWatch = _viewModel.WatchlistItems.FirstOrDefault(w =>
+            w.Symbol.Equals(chip.Symbol, StringComparison.OrdinalIgnoreCase) && w.AssetType == chip.AssetType);
+        var matchingHolding = _viewModel.AllHoldings.FirstOrDefault(h =>
+            h.Symbol.Equals(chip.Symbol, StringComparison.OrdinalIgnoreCase) && h.AssetType == chip.AssetType);
+        _selectedTerminalTarget = new TerminalSelectionTarget(chip.Symbol, chip.DisplayName, chip.AssetType, chip.CurrencyCode, matchingWatch, matchingHolding);
+        RenderTerminalSidebar();
+        _ = LoadAndBindTerminalChartAsync();
+    }
+
+    private void RefreshPulse_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_database.IsTestDatabase)
+            _ = LoadMarketPulseAsync(forceRefresh: true);
+    }
+
+    private void UpdateTerminalStatsStripFromHistory(TerminalSelectionTarget target, IReadOnlyList<MarketPricePoint> history, MarketPriceQuote? quote)
+    {
+        if (TerminalStatsStrip is null) return;
+        decimal? hi = history.Count > 0 ? history.Max(p => p.EffectiveHigh) : null;
+        decimal? lo = history.Count > 0 ? history.Min(p => p.EffectiveLow) : null;
+        decimal? cur = quote?.Price is > 0m ? quote.Price : (history.Count > 0 ? history[^1].ClosePrice : null);
+        decimal? prev = quote?.PreviousClose ?? (history.Count >= 2 ? history[^2].ClosePrice : null);
+        decimal? vol = history.LastOrDefault(p => p.Volume is > 0m)?.Volume;
+        decimal? dayHi = history.Count > 0 ? history[^1].EffectiveHigh : null;
+        decimal? dayLo = history.Count > 0 ? history[^1].EffectiveLow : null;
+
+        ApplyAssetRichMetadata(new AssetRichMetadata(target.Symbol, target.CurrencyCode, cur, prev, dayHi, dayLo, hi, lo, vol, null, quote?.Source ?? "Önbellek"));
+    }
+
+    private void ResetTerminalStatsStrip()
+    {
+        if (TerminalStatsStrip is null) return;
+        Terminal52WLowText.Text = "—";
+        Terminal52WHighText.Text = "—";
+        Terminal52WProgress.Value = 0d;
+        TerminalStatVolumeText.Text = "—";
+        TerminalStatPrevCloseText.Text = "—";
+        TerminalStatMarketCapText.Text = "—";
+    }
+
+    private async Task EnrichTerminalStatsAsync(TerminalSelectionTarget target, IReadOnlyList<MarketPricePoint> fallbackHistory, long seq, CancellationToken ct)
+    {
+        try
+        {
+            var meta = await _services.MarketDiscoveryService.GetAssetSnapshotMetadataAsync(target.Symbol, target.AssetType, target.CurrencyCode, fallbackHistory, ct);
+            if (ct.IsCancellationRequested
+                || seq != _terminalChartRequestSeq
+                || _selectedTerminalTarget is null
+                || !IsSameTerminalTarget(_selectedTerminalTarget, target))
+                return;
+            ApplyAssetRichMetadata(meta);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch
+        {
+        }
+    }
+
+    private void ApplyAssetRichMetadata(AssetRichMetadata meta)
+    {
+        if (TerminalStatsStrip is null) return;
+        // Public market prices stay visible even when portfolio Privacy Mode is active
+        var has52W = meta.FiftyTwoWeekLow is > 0m && meta.FiftyTwoWeekHigh is > 0m;
+        Terminal52WLowText.Text = meta.FiftyTwoWeekLow is > 0m ? FormatPublicUnitMoney(meta.FiftyTwoWeekLow.Value, meta.CurrencyCode) : "—";
+        Terminal52WHighText.Text = meta.FiftyTwoWeekHigh is > 0m ? FormatPublicUnitMoney(meta.FiftyTwoWeekHigh.Value, meta.CurrencyCode) : "—";
+        Terminal52WProgress.Value = has52W ? (meta.FiftyTwoWeekPositionPercent ?? 0d) : 0d;
+        TerminalStatVolumeText.Text = meta.Volume is > 0m ? FormatCompactStat(meta.Volume.Value) : "—";
+        TerminalStatPrevCloseText.Text = meta.PreviousClose is > 0m ? FormatPublicUnitMoney(meta.PreviousClose.Value, meta.CurrencyCode) : "—";
+        if (meta.MarketCap is > 0m)
+            TerminalStatMarketCapText.Text = FormatCompactStat(meta.MarketCap.Value);
+        else if (meta.DayLow is > 0m && meta.DayHigh is > 0m && meta.DayHigh.Value != meta.DayLow.Value)
+            TerminalStatMarketCapText.Text = $"{FormatPublicUnitMoney(meta.DayLow.Value, meta.CurrencyCode)} – {FormatPublicUnitMoney(meta.DayHigh.Value, meta.CurrencyCode)}";
+        else
+            TerminalStatMarketCapText.Text = "—";
+    }
+
+    private async Task LoadMarketRadarAsync(bool forceRefresh)
+    {
+        try
+        {
+            _latestMovers = await _services.MarketDiscoveryService.GetCryptoTopMoversAsync(count: 8, _viewCts.Token, forceRefresh);
+            if (!_viewCts.IsCancellationRequested)
+            {
+                if (_latestMovers is not null)
+                {
+                    foreach (var m in _latestMovers.Gainers.Concat(_latestMovers.Losers).Concat(_latestMovers.VolumeLeaders))
+                    {
+                        if (m.PriceUsd > 0m)
+                        {
+                            var key = MarketPriceHistoryStore.BuildAssetKey(m.Symbol, InvestmentAssetType.Crypto, "USD");
+                            _terminalQuickQuotes[key] = new MarketPriceQuote(m.Symbol, "USD", m.PriceUsd, "Binance", DateTime.UtcNow, null, m.ChangePercent24h, "Canlı", m.DisplayName);
+                        }
+                    }
+                }
+                RenderMarketRadar();
+                if (TerminalTabPanel?.Visibility == Visibility.Visible)
+                    RenderTerminalSidebar();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch
+        {
+            if (!_viewCts.IsCancellationRequested)
+                RenderMarketRadar();
+        }
+    }
+
+    private void RadarTab_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { CommandParameter: string mode })
+            return;
+        _radarMode = mode;
+        RadarGainersButton.Tag = mode == "gainers" ? "Active" : null;
+        RadarLosersButton.Tag = mode == "losers" ? "Active" : null;
+        RadarVolumeButton.Tag = mode == "volume" ? "Active" : null;
+        RenderMarketRadar();
+    }
+
+    private void RefreshRadar_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_database.IsTestDatabase)
+            _ = LoadMarketRadarAsync(forceRefresh: true);
+    }
+
+    private void RenderMarketRadar()
+    {
+        if (MarketRadarList is null || MarketRadarEmptyText is null)
+            return;
+
+        var source = _latestMovers is null
+            ? []
+            : _radarMode switch
+            {
+                "losers" => _latestMovers.Losers,
+                "volume" => _latestMovers.VolumeLeaders,
+                _ => _latestMovers.Gainers
+            };
+
+        if (source.Count == 0)
+        {
+            MarketRadarList.ItemsSource = null;
+            MarketRadarEmptyText.Visibility = Visibility.Visible;
+            return;
+        }
+
+        MarketRadarEmptyText.Visibility = Visibility.Collapsed;
+        var incBg = (Brush)FindResource("Theme.IncomeSurface");
+        var incFg = (Brush)FindResource("Theme.Income");
+        var expBg = (Brush)FindResource("Theme.ExpenseSurface");
+        var expFg = (Brush)FindResource("Theme.Expense");
+
+        MarketRadarList.ItemsSource = source.Select(m =>
+        {
+            var isUp = m.ChangePercent24h >= 0m;
+            var sign = m.ChangePercent24h > 0m ? "+" : string.Empty;
+            return new RadarRowVm(
+                m.Symbol,
+                m.DisplayName,
+                FormatPublicUnitMoney(m.PriceUsd, "USD"),
+                $"{sign}{m.ChangePercent24h:0.##}%",
+                $"${FormatCompactStat(m.QuoteVolume24hUsd)}",
+                isUp ? incBg : expBg,
+                isUp ? incFg : expFg);
+        }).ToList();
+    }
+
+    private void RadarRow_Click(object sender, MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is DependencyObject dep)
+        {
+            for (var c = dep; c is not null; c = VisualTreeHelper.GetParent(c))
+            {
+                if (c is Button) return;
+            }
+        }
+        if (sender is not FrameworkElement { Tag: RadarRowVm row })
+            return;
+
+        var matchingWatch = _viewModel.WatchlistItems.FirstOrDefault(w =>
+            w.Symbol.Equals(row.Symbol, StringComparison.OrdinalIgnoreCase) && w.AssetType == InvestmentAssetType.Crypto);
+        var matchingHolding = _viewModel.AllHoldings.FirstOrDefault(h =>
+            h.Symbol.Equals(row.Symbol, StringComparison.OrdinalIgnoreCase) && h.AssetType == InvestmentAssetType.Crypto);
+        _selectedTerminalTarget = new TerminalSelectionTarget(row.Symbol, row.DisplayName, InvestmentAssetType.Crypto, "USD", matchingWatch, matchingHolding);
+        RenderTerminalSidebar();
+        _ = LoadAndBindTerminalChartAsync();
+    }
+
+    private void AddRadarToWatchlist_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (sender is not Button { Tag: RadarRowVm row })
+            return;
+
+        try
+        {
+            _viewModel.AddWatchlistItem(new WatchlistItemInput(row.Symbol, row.DisplayName, InvestmentAssetType.Crypto, "USD"));
+            RenderTerminalSidebar(row.Symbol);
+            StatusText.Text = $"{row.Symbol} takip listesine eklendi.";
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = ex.Message;
+        }
+    }
+
+    private string FormatPublicUnitMoney(decimal amount, string currency)
+    {
+        var decimals = amount is > 0m and < 1m ? 6 : amount is > 0m and < 10m ? 4 : 2;
+        var fmt = "N" + decimals.ToString(CultureInfo.InvariantCulture);
+        return currency.Equals("TRY", StringComparison.OrdinalIgnoreCase)
+            ? (decimals == 2 ? amount.ToString("C2", Tr) : $"₺{amount.ToString(fmt, Tr)}")
+            : currency.Equals("USD", StringComparison.OrdinalIgnoreCase)
+                ? $"${amount.ToString(fmt, Tr)}"
+                : $"{amount.ToString(fmt, Tr)} {currency}";
+    }
+
+    private static string FormatCompactStat(decimal value) => value switch
+    {
+        >= 1_000_000_000_000m => $"{value / 1_000_000_000_000m:0.##}T",
+        >= 1_000_000_000m => $"{value / 1_000_000_000m:0.##}B",
+        >= 1_000_000m => $"{value / 1_000_000m:0.##}M",
+        >= 1_000m => $"{value / 1_000m:0.#}K",
+        _ => value.ToString("0.##", Tr)
+    };
+
+    private sealed record PulseChipVm(string Symbol, string ShortLabel, string DisplayName, InvestmentAssetType AssetType, string CurrencyCode, string PriceDisplay, string ChangeDisplay, Brush TrendBrush);
+    private sealed record MarketBrowserRowVm(
+        string Symbol,
+        string Name,
+        string MarketBadge,
+        InvestmentAssetType AssetType,
+        string CurrencyCode,
+        string PriceDisplay,
+        string DailyChangeDisplay,
+        Brush TrendBrush,
+        Brush RowBackground,
+        bool IsStarred,
+        string StarGlyph,
+        Brush StarBrush,
+        string StarTooltip);
+    private sealed record RadarRowVm(string Symbol, string DisplayName, string PriceText, string ChangeText, string VolumeText, Brush PillBg, Brush PillFg);
+
+    private sealed record AssetFilterOption(InvestmentAssetType? AssetType, string Label, bool IsIndexCategory = false)
     {
         public override string ToString() => Label;
     }

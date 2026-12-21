@@ -187,7 +187,23 @@ internal sealed class BudgetsViewModel : ObservableObject
         }
     }
 
-    public IReadOnlyList<string> LoadCategories() => _services.CreateReadOnlyStore().LoadBudgetCategories();
+    public IReadOnlyList<string> LoadCategories()
+    {
+        IReadOnlyList<string> dbCategories = [];
+        try
+        {
+            dbCategories = _services.CreateReadOnlyStore().LoadBudgetCategories();
+        }
+        catch
+        {
+            // Keep UI resilient when database file has not been created yet
+        }
+
+        return DefaultCategoryCatalog.MergeWithCustom(
+            dbCategories,
+            "Gider",
+            _services.LocalizationService.CurrentLanguageCode);
+    }
 
     public int AddBudget(BudgetWriteRecord record)
     {

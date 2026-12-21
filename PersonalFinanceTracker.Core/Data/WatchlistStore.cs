@@ -75,6 +75,12 @@ internal sealed class WatchlistStore
         if (existing.Count > 0 || !File.Exists(_database.PathName))
             return existing;
 
+        using (var readConn = _database.OpenReadOnly())
+        {
+            if (TableExists(readConn, "MarketWatchlistMeta") && IsWorkspaceInitialized(readConn))
+                return [];
+        }
+
         AddRange(DefaultSamples);
         return Load();
     }
@@ -90,6 +96,7 @@ internal sealed class WatchlistStore
         {
             EnsureTable(connection, transaction);
             var id = UpsertSingle(connection, transaction, normalized);
+            MarkWorkspaceInitialized(connection, transaction);
             transaction.Commit();
             return id;
         }
@@ -114,6 +121,7 @@ internal sealed class WatchlistStore
             EnsureTable(connection, transaction);
             foreach (var item in list)
                 UpsertSingle(connection, transaction, item);
+            MarkWorkspaceInitialized(connection, transaction);
             transaction.Commit();
         }
         catch
@@ -135,12 +143,14 @@ internal sealed class WatchlistStore
         using var transaction = connection.BeginTransaction(deferred: false);
         try
         {
+            EnsureTable(connection, transaction);
             using var cmd = connection.CreateCommand();
             cmd.Transaction = transaction;
             cmd.CommandText = "DELETE FROM MarketWatchlist WHERE Id = $id AND WorkspaceId = $workspaceId;";
             cmd.Parameters.AddWithValue("$id", id);
             cmd.Parameters.AddWithValue("$workspaceId", _workspaceId);
             var affected = cmd.ExecuteNonQuery();
+            MarkWorkspaceInitialized(connection, transaction);
             transaction.Commit();
             return affected > 0;
         }
@@ -149,6 +159,59 @@ internal sealed class WatchlistStore
             try { transaction.Rollback(); } catch (SqliteException) { }
             throw;
         }
+    }
+
+    internal int RemoveBySymbol(string symbol, InvestmentAssetType assetType)
+    {
+        var cleanSymbol = (symbol ?? string.Empty).Trim().ToUpperInvariant();
+        if (cleanSymbol.Length == 0 || !File.Exists(_database.PathName))
+            return 0;
+
+        using var connection = _database.OpenReadWrite();
+        if (!TableExists(connection, "MarketWatchlist"))
+            return 0;
+
+        using var transaction = connection.BeginTransaction(deferred: false);
+        try
+        {
+            EnsureTable(connection, transaction);
+            using var cmd = connection.CreateCommand();
+            cmd.Transaction = transaction;
+            cmd.CommandText = "DELETE FROM MarketWatchlist WHERE WorkspaceId = $workspaceId AND UPPER(Symbol) = $symbol AND AssetType = $assetType;";
+            cmd.Parameters.AddWithValue("$workspaceId", _workspaceId);
+            cmd.Parameters.AddWithValue("$symbol", cleanSymbol);
+            cmd.Parameters.AddWithValue("$assetType", InvestmentAssetTypes.ToStorageKey(assetType));
+            var affected = cmd.ExecuteNonQuery();
+            MarkWorkspaceInitialized(connection, transaction);
+            transaction.Commit();
+            return affected;
+        }
+        catch
+        {
+            try { transaction.Rollback(); } catch (SqliteException) { }
+            throw;
+        }
+    }
+
+    private bool IsWorkspaceInitialized(SqliteConnection connection)
+    {
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = "SELECT 1 FROM MarketWatchlistMeta WHERE WorkspaceId = $workspaceId LIMIT 1;";
+        cmd.Parameters.AddWithValue("$workspaceId", _workspaceId);
+        return cmd.ExecuteScalar() is not null;
+    }
+
+    private void MarkWorkspaceInitialized(SqliteConnection connection, SqliteTransaction transaction)
+    {
+        using var cmd = connection.CreateCommand();
+        cmd.Transaction = transaction;
+        cmd.CommandText = """
+            INSERT OR IGNORE INTO MarketWatchlistMeta (WorkspaceId, InitializedAtUtc)
+            VALUES ($workspaceId, $initializedAtUtc);
+            """;
+        cmd.Parameters.AddWithValue("$workspaceId", _workspaceId);
+        cmd.Parameters.AddWithValue("$initializedAtUtc", DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture));
+        cmd.ExecuteNonQuery();
     }
 
     private int UpsertSingle(SqliteConnection connection, SqliteTransaction transaction, WatchlistItemInput item)
@@ -204,6 +267,10 @@ internal sealed class WatchlistStore
             );
             CREATE INDEX IF NOT EXISTS IX_MarketWatchlist_Workspace
                 ON MarketWatchlist (WorkspaceId, Id ASC);
+            CREATE TABLE IF NOT EXISTS MarketWatchlistMeta (
+                WorkspaceId INTEGER PRIMARY KEY CHECK (WorkspaceId > 0),
+                InitializedAtUtc TEXT NOT NULL
+            );
             """;
         cmd.ExecuteNonQuery();
     }

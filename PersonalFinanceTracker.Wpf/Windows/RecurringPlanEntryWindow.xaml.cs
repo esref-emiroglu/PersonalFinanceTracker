@@ -10,16 +10,32 @@ internal sealed record FrequencyChoice(RecurrenceFrequency Value, string Label);
 public partial class RecurringPlanEntryWindow : Window
 {
     private readonly int? _planId;
+    private readonly IReadOnlyList<string> _customCategories;
+    private readonly string _languageCode;
     internal RecurringPlanInput? Result { get; private set; }
 
-    internal RecurringPlanEntryWindow(IReadOnlyList<FinancialAccount> accounts, RecurringPlan? plan = null)
+    internal RecurringPlanEntryWindow(
+        IReadOnlyList<FinancialAccount> accounts,
+        RecurringPlan? plan = null,
+        IEnumerable<string>? customCategories = null,
+        string? languageCode = null)
     {
         InitializeComponent();
         _planId = plan?.Id;
+        _languageCode = string.IsNullOrWhiteSpace(languageCode) ? LocalizationManager.CurrentLanguageCode : languageCode;
+        var customList = (customCategories ?? [])
+            .Where(c => !string.IsNullOrWhiteSpace(c))
+            .Select(c => c.Trim())
+            .ToList();
+        if (plan is not null && !string.IsNullOrWhiteSpace(plan.Category))
+            customList.Add(plan.Category.Trim());
+        _customCategories = customList;
+
         Heading.Text = plan is null ? "Yeni düzenli işlem" : "Düzenli işlemi düzenle";
         Title = Heading.Text;
         TypeBox.ItemsSource = new[] { "Gider", "Gelir" };
         TypeBox.SelectedItem = plan?.Type ?? "Gider";
+        TypeBox.SelectionChanged += TypeBox_SelectionChanged;
         FrequencyBox.ItemsSource = new[]
         {
             new FrequencyChoice(RecurrenceFrequency.Daily, "Günlük"),
@@ -37,11 +53,25 @@ public partial class RecurringPlanEntryWindow : Window
         AccountBox.SelectedValue = plan?.AccountId ?? AccountBox.Items.Cast<RecurringAccountChoice>().FirstOrDefault(x => x.Id.HasValue)?.Id;
         NameBox.Text = plan?.Name ?? string.Empty;
         AmountBox.Text = plan?.Amount.ToString("N2", CultureInfo.GetCultureInfo("tr-TR")) ?? string.Empty;
-        CategoryBox.Text = plan?.Category ?? string.Empty;
+        CategoryBox.Text = plan?.Category ?? DefaultCategoryCatalog.GetDefaultCategory(_languageCode);
+        RefreshCategoryOptions();
         StartBox.SelectedDate = plan?.StartDate ?? DateTime.Today;
         EndBox.SelectedDate = plan?.EndDate;
         DescriptionBox.Text = plan?.Description ?? string.Empty;
         SaveButton.Content = plan is null ? "Planı Kaydet" : "Değişiklikleri Kaydet";
+    }
+
+    private void TypeBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        => RefreshCategoryOptions();
+
+    private void RefreshCategoryOptions()
+    {
+        var currentText = CategoryBox.Text?.Trim();
+        var selectedType = TypeBox.SelectedItem as string ?? "Gider";
+        var merged = DefaultCategoryCatalog.MergeWithCustom(_customCategories, selectedType, _languageCode);
+        CategoryBox.ItemsSource = merged;
+        if (!string.IsNullOrWhiteSpace(currentText))
+            CategoryBox.Text = currentText;
     }
 
     private void Save_Click(object sender, RoutedEventArgs e)

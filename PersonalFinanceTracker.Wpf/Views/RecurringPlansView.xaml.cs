@@ -30,6 +30,7 @@ public partial class RecurringPlansView : UserControl
         _services = services ?? throw new ArgumentNullException(nameof(services));
         _viewModel = _services.GetRequiredService<RecurringPlansViewModel>();
         _viewModel.RecordsChanged += OnViewModelRecordsChanged;
+        _services.AppSecurityService.PrivacyModeChanged += OnPrivacyModeChanged;
         DataContext = _viewModel;
         InitializeComponent();
         Refresh();
@@ -37,7 +38,17 @@ public partial class RecurringPlansView : UserControl
 
     private void OnViewModelRecordsChanged() => RecordsChanged?.Invoke();
 
-    internal void DetachEvents() => _viewModel.RecordsChanged -= OnViewModelRecordsChanged;
+    private void OnPrivacyModeChanged()
+    {
+        if (Dispatcher.CheckAccess()) Refresh();
+        else Dispatcher.BeginInvoke(Refresh);
+    }
+
+    internal void DetachEvents()
+    {
+        _viewModel.RecordsChanged -= OnViewModelRecordsChanged;
+        _services.AppSecurityService.PrivacyModeChanged -= OnPrivacyModeChanged;
+    }
 
     public void Refresh()
     {
@@ -51,7 +62,8 @@ public partial class RecurringPlansView : UserControl
         {
             PlansGrid.ItemsSource = null;
             EmptyText.Text = "Düzenli işlemler için şema 4 gerekir. Gerçek veritabanına otomatik geçiş yapılmadı; bu ekran yalnızca açıkça yükseltilmiş test kopyasında kullanılabilir.";
-            EmptyText.Visibility = Visibility.Visible;
+            EmptyState.Visibility = Visibility.Visible;
+            if (EmptyNewPlanButton is not null) EmptyNewPlanButton.Visibility = Visibility.Collapsed;
             NewPlanButton.IsEnabled = false;
             PostDuePlansButton.IsEnabled = false;
             StatusText.Text = _viewModel.StatusMessage;
@@ -73,7 +85,9 @@ public partial class RecurringPlansView : UserControl
         ActiveCountText.Text = _viewModel.ActivePlanCount.ToString(CultureInfo.GetCultureInfo("tr-TR"));
         MonthlyIncomeText.Text = Money(_viewModel.MonthlyPlannedIncome);
         MonthlyExpenseText.Text = Money(_viewModel.MonthlyPlannedExpense);
-        EmptyText.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        EmptyState.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (EmptyNewPlanButton is not null)
+            EmptyNewPlanButton.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         NewPlanButton.IsEnabled = true;
         PostDuePlansButton.IsEnabled = _viewModel.DuePendingCount > 0;
         PostDuePlansButton.Content = _viewModel.DuePendingCount > 0
@@ -129,7 +143,14 @@ public partial class RecurringPlansView : UserControl
     {
         if (!_viewModel.SupportsRecurringSchema) { StatusText.Text = "Bu veritabanı sürümünde düzenli işlem desteği yok."; return; }
         if (plan?.IsCancelled == true) { StatusText.Text = "İptal edilen plan düzenlenemez."; return; }
-        var dialog = new RecurringPlanEntryWindow(_viewModel.EligibleAccounts, plan) { Owner = Window.GetWindow(this) };
+        var dialog = new RecurringPlanEntryWindow(
+            _viewModel.EligibleAccounts,
+            plan,
+            _viewModel.LoadCustomCategories(),
+            _services.LocalizationService.CurrentLanguageCode)
+        {
+            Owner = Window.GetWindow(this)
+        };
         if (dialog.ShowDialog() != true || dialog.Result is null) return;
         try
         {
@@ -155,7 +176,7 @@ public partial class RecurringPlansView : UserControl
     {
         if (!_viewModel.SupportsRecurringSchema || PlansGrid.SelectedItem is not RecurringPlanRow row) { StatusText.Text = "Önce bir plan seçin."; return; }
         if (row.Plan.IsCancelled) { StatusText.Text = "Bu plan zaten iptal edilmiş."; return; }
-        if (MessageBox.Show(Window.GetWindow(this), $"‘{row.Name}’ planını iptal etmek istiyor musunuz? Geçmiş ödeme kayıtları korunur.", "Planı iptal et", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        if (ThemedMessageDialog.Show(Window.GetWindow(this), $"‘{row.Name}’ planını iptal etmek istiyor musunuz? Geçmiş ödeme kayıtları korunur.", "Planı iptal et", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
         try
         {
             _viewModel.CancelPlan(row.Plan.Id);
@@ -165,5 +186,7 @@ public partial class RecurringPlansView : UserControl
     }
 
     internal static string Frequency(RecurrenceFrequency frequency) => RecurringPlansViewModel.FrequencyLabel(frequency);
-    private static string Money(decimal amount) => amount.ToString("C2", CultureInfo.GetCultureInfo("tr-TR"));
+    private string Money(decimal amount) => _services.AppSecurityService.IsPrivacyModeEnabled
+        ? "₺ ••••"
+        : amount.ToString("C2", CultureInfo.GetCultureInfo("tr-TR"));
 }

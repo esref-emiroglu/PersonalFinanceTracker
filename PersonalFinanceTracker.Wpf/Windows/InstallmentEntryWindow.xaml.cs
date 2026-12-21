@@ -100,5 +100,5 @@ public partial class InstallmentEntryWindow : Window
     }
 
     private void Cancel_Click(object sender, RoutedEventArgs e) => Close();
-    private void Warn(string message) => MessageBox.Show(this, message, "Taksitli Harcama", MessageBoxButton.OK, MessageBoxImage.Warning);
+    private void Warn(string message) => ThemedMessageDialog.Show(this, message, "Taksitli Harcama", MessageBoxButton.OK, MessageBoxImage.Warning);
 }

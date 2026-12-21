@@ -206,7 +206,7 @@ public partial class TransactionImportWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"CSV dosyası okunamadı.\n\n{ex.Message}",
+            ThemedMessageDialog.Show(this, $"CSV dosyası okunamadı.\n\n{ex.Message}",
                 "CSV İçe Aktar", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -233,7 +233,7 @@ public partial class TransactionImportWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"Kural eklenemedi.\n\n{ex.Message}",
+            ThemedMessageDialog.Show(this, $"Kural eklenemedi.\n\n{ex.Message}",
                 "Kategori Kuralı", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
@@ -257,7 +257,7 @@ public partial class TransactionImportWindow : Window
             var count = ExecuteImport();
             if (count == 0)
             {
-                MessageBox.Show(this, "İçe aktarılacak seçili hazır satır bulunmuyor.",
+                ThemedMessageDialog.Show(this, "İçe aktarılacak seçili hazır satır bulunmuyor.",
                     "CSV İçe Aktar", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
@@ -265,7 +265,7 @@ public partial class TransactionImportWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"İşlemler içe aktarılamadı.\n\n{ex.Message}",
+            ThemedMessageDialog.Show(this, $"İşlemler içe aktarılamadı.\n\n{ex.Message}",
                 "CSV İçe Aktar", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }

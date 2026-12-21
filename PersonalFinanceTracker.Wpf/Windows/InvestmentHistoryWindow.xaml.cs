@@ -171,7 +171,7 @@ public partial class InvestmentHistoryWindow : Window
     {
         if (sender is not FrameworkElement { Tag: HistoryRowVm row }) return;
 
-        var confirm = MessageBox.Show(
+        var confirm = ThemedMessageDialog.Show(
             this,
             $"{row.Symbol} için {row.DateDisplay} tarihli {row.TypeLabel} işlemini ({row.TotalAmountDisplay}) iptal etmek istediğinize emin misiniz?\n\nPozisyon adedi/maliyeti ve bağlı hesap bakiyesi önceki durumuna geri alınacaktır.",
             "İşlemi İptal Et",
@@ -188,7 +188,7 @@ public partial class InvestmentHistoryWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"İşlem iptal edilemedi.\n\n{ex.Message}",
+            ThemedMessageDialog.Show(this, $"İşlem iptal edilemedi.\n\n{ex.Message}",
                 "İşlemi İptal Et", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }

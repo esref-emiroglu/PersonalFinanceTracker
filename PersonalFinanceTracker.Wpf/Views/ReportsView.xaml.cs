@@ -289,6 +289,7 @@ public partial class ReportsView : UserControl
         var monthCount = Math.Max(1, report.Monthly.Count);
         var slotWidth = chartWidth / monthCount;
         var barWidth = Math.Min(14, Math.Max(5, (slotWidth - 16) / 2));
+        var barIndex = 0;
         for (var i = 0; i < report.Monthly.Count; i++)
         {
             var month = report.Monthly[i];
@@ -339,8 +340,20 @@ public partial class ReportsView : UserControl
             if (barHeight <= 0) return;
             var renderedHeight = Math.Max(3, barHeight);
             var bar = new Border { Width = barWidth, Height = renderedHeight, Background = brush, CornerRadius = new CornerRadius(3.5, 3.5, 0, 0), ToolTip = tooltip, Cursor = Cursors.Hand };
+            MotionHelper.SetIsVerticalBar(bar, true);
             bar.MouseLeftButtonUp += (_, _) => DrillDownMonth(monthDate, txType);
             Canvas.SetLeft(bar, x); Canvas.SetTop(bar, top + chartHeight - renderedHeight);
+            if (!MotionHelper.ShouldSkipAnimations)
+            {
+                var scale = new ScaleTransform(1d, 0d);
+                bar.RenderTransformOrigin = new Point(0.5d, 1.0d);
+                bar.RenderTransform = scale;
+                scale.BeginAnimation(ScaleTransform.ScaleYProperty, new System.Windows.Media.Animation.DoubleAnimation(0d, 1d, TimeSpan.FromMilliseconds(440))
+                {
+                    BeginTime = TimeSpan.FromMilliseconds(Math.Min(700, 140 + (barIndex++) * 60)),
+                    EasingFunction = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut }
+                });
+            }
             MonthlyChart.Children.Add(bar);
         }
 
@@ -385,6 +398,14 @@ public partial class ReportsView : UserControl
         UpdateLayout();
         if (index == 0) DrawMonthlyChart();
         else if (index == 1) DrawForecastChart();
+
+        UIElement activeSubPanel = index switch
+        {
+            1 => ReportsProjectionPanel,
+            2 => ReportsConsolidatedPanel,
+            _ => ReportsCashflowPanel
+        };
+        MotionHelper.PlayTabEntrance(activeSubPanel, _services.AppSecurityService.IsPrivacyModeEnabled, $"reports-sub-{index}");
     }
 
     private void NetWorthTrendTab_Click(object sender, RoutedEventArgs e) => SelectForecastChartMode(true);
@@ -489,13 +510,8 @@ public partial class ReportsView : UserControl
         foreach (var (pt, _) in coords) areaPoints.Add(pt);
         areaPoints.Add(new Point(coords[^1].Pt.X, top + chartHeight));
 
-        var accentBrush = (Brush)FindResource("Theme.AccentPrimary");
-        var accentColor = (accentBrush as SolidColorBrush)?.Color ?? Color.FromRgb(79, 110, 247);
-        var areaBrush = new LinearGradientBrush(
-            Color.FromArgb(46, accentColor.R, accentColor.G, accentColor.B),
-            Color.FromArgb(4, accentColor.R, accentColor.G, accentColor.B),
-            new Point(0, 0),
-            new Point(0, 1));
+        var accentBrush = (Brush)FindResource("Theme.ChartPortfolioStroke");
+        var areaBrush = (Brush)FindResource("Theme.ChartPortfolioFill");
 
         ForecastChartCanvas.Children.Add(new Polygon
         {
@@ -627,7 +643,7 @@ public partial class ReportsView : UserControl
             ForecastChartCanvas.Children.Add(monthLabel);
         }
 
-        var projLineBrush = (Brush)FindResource("Theme.AccentPrimary");
+        var projLineBrush = (Brush)FindResource("Theme.ChartPortfolioStroke");
         ForecastChartCanvas.Children.Add(new Polyline
         {
             Points = linePoints,
@@ -663,6 +679,7 @@ public partial class ReportsView : UserControl
         Canvas.SetRight(legend, right);
         Canvas.SetTop(legend, 2);
         ForecastChartCanvas.Children.Add(legend);
+        MotionHelper.AnimateChartReveal(ForecastChartCanvas, durationMs: 520);
 
         void AddProjBar(double x, double barHeight, Brush brush, string tip)
         {
@@ -773,7 +790,7 @@ public partial class ReportsView : UserControl
             ExcelWorkbookExporter.Export(dialog.FileName, data);
             StatusText.Text = $"5 sekmeli Excel çalışma kitabı kaydedildi: {dialog.FileName}";
 
-            var openChoice = MessageBox.Show(
+            var openChoice = ThemedMessageDialog.Show(
                 Window.GetWindow(this),
                 $"Excel (.xlsx) çalışma kitabı kaydedildi:\n{dialog.FileName}\n\nŞimdi açmak ister misiniz?",
                 "Excel Dışa Aktarıldı",
@@ -785,7 +802,7 @@ public partial class ReportsView : UserControl
         }
         catch (Exception ex)
         {
-            MessageBox.Show(Window.GetWindow(this), $"Excel dosyası dışa aktarılamadı.\n\n{ex.Message}",
+            ThemedMessageDialog.Show(Window.GetWindow(this), $"Excel dosyası dışa aktarılamadı.\n\n{ex.Message}",
                 "Excel Dışa Aktarma", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -834,7 +851,7 @@ public partial class ReportsView : UserControl
             ExecutiveReportHtmlExporter.Export(dialog.FileName, data);
             StatusText.Text = $"Yönetici raporu HTML olarak kaydedildi: {dialog.FileName}";
 
-            var openChoice = MessageBox.Show(
+            var openChoice = ThemedMessageDialog.Show(
                 Window.GetWindow(this),
                 $"Yönetici raporu kaydedildi:\n{dialog.FileName}\n\nTarayıcıda şimdi açmak ister misiniz? (Ctrl+P ile PDF olarak da kaydedebilirsiniz.)",
                 "Rapor Dışa Aktarıldı",
@@ -846,7 +863,7 @@ public partial class ReportsView : UserControl
         }
         catch (Exception ex)
         {
-            MessageBox.Show(Window.GetWindow(this), $"Yönetici raporu dışa aktarılamadı.\n\n{ex.Message}",
+            ThemedMessageDialog.Show(Window.GetWindow(this), $"Yönetici raporu dışa aktarılamadı.\n\n{ex.Message}",
                 "Rapor Dışa Aktarma", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -859,7 +876,7 @@ public partial class ReportsView : UserControl
         }
         catch (Exception ex)
         {
-            MessageBox.Show(Window.GetWindow(this), $"Net varlık anlık görüntüsü kaydedilemedi.\n\n{ex.Message}",
+            ThemedMessageDialog.Show(Window.GetWindow(this), $"Net varlık anlık görüntüsü kaydedilemedi.\n\n{ex.Message}",
                 "Net Varlık Tarihçesi", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -909,11 +926,20 @@ public partial class ReportsView : UserControl
 
         if (_viewModel.HealthScore is { } health)
         {
-            HealthScoreBadgeText.Text = $"Skor: {health.OverallScore}/100 ({health.GradeLabel})";
-            HealthMetricsSummaryText.Text = $"Tasarruf: %{health.SavingsRatePercent:0.#} · Acil Fon: {health.EmergencyRunwayMonths:0.#} ay · Borç/Varlık: %{health.DebtToAssetRatioPercent:0.#}";
-            HealthScoreBadge.Background = (Brush)FindResource(health.OverallScore >= 70
-                ? "Theme.IncomeSurface"
-                : health.OverallScore >= 50 ? "Theme.InfoSurface" : "Theme.ExpenseSurface");
+            if (health.HasInsufficientData)
+            {
+                HealthScoreBadgeText.Text = "Skor: —/100 (Veri bekleniyor)";
+                HealthMetricsSummaryText.Text = "Tasarruf, acil durum fonu ve borç oranı ilk kayıtlar eklendikten sonra hesaplanır.";
+                HealthScoreBadge.Background = (Brush)FindResource("Theme.InnerPanelBg");
+            }
+            else
+            {
+                HealthScoreBadgeText.Text = $"Skor: {health.OverallScore}/100 ({health.GradeLabel})";
+                HealthMetricsSummaryText.Text = $"Tasarruf: %{health.SavingsRatePercent:0.#} · Acil Fon: {health.EmergencyRunwayMonths:0.#} ay · Borç/Varlık: %{health.DebtToAssetRatioPercent:0.#}";
+                HealthScoreBadge.Background = (Brush)FindResource(health.OverallScore >= 70
+                    ? "Theme.IncomeSurface"
+                    : health.OverallScore >= 50 ? "Theme.InfoSurface" : "Theme.ExpenseSurface");
+            }
         }
 
         if (_viewModel.WhatIfResult is { } sim)
@@ -977,7 +1003,7 @@ public partial class ReportsView : UserControl
         }
         catch (Exception ex)
         {
-            MessageBox.Show(Window.GetWindow(this), $"Düzenli plan oluşturulamadı.\n\n{ex.Message}",
+            ThemedMessageDialog.Show(Window.GetWindow(this), $"Düzenli plan oluşturulamadı.\n\n{ex.Message}",
                 "Abonelik Dönüştürme", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -1108,6 +1134,18 @@ public partial class ReportsView : UserControl
             TransactionType: "Gider",
             FromDate: _viewModel.StartDate,
             ToDate: _viewModel.EndDate));
+    }
+
+    private void CategoryGrid_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (CategoryGrid.SelectedItem is CategoryFinancialReport row && !string.IsNullOrWhiteSpace(row.Category))
+        {
+            _services.NavigationContext.RequestTransactionsDrillDown(new TransactionFilterRequest(
+                Category: row.Category,
+                TransactionType: "Gider",
+                FromDate: _viewModel.StartDate,
+                ToDate: _viewModel.EndDate));
+        }
     }
 
     private void TagSummaryGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)

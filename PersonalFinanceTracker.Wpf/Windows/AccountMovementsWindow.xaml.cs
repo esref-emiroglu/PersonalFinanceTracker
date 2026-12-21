@@ -55,7 +55,7 @@ public partial class AccountMovementsWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"Hareket düzenlenemedi.\n\n{ex.Message}", "Hareket düzenleme", MessageBoxButton.OK, MessageBoxImage.Warning);
+            ThemedMessageDialog.Show(this, $"Hareket düzenlenemedi.\n\n{ex.Message}", "Hareket düzenleme", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -72,7 +72,7 @@ public partial class AccountMovementsWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"Hareket iptal edilemedi.\n\n{ex.Message}", "Hareket iptali", MessageBoxButton.OK, MessageBoxImage.Warning);
+            ThemedMessageDialog.Show(this, $"Hareket iptal edilemedi.\n\n{ex.Message}", "Hareket iptali", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 

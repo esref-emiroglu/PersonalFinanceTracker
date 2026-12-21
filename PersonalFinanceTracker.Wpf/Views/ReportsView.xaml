@@ -1,7 +1,8 @@
 <UserControl x:Class="PersonalFinanceTracker.Wpf.ReportsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             Background="{DynamicResource Theme.Background}" Foreground="{DynamicResource Theme.Text}"
+             xmlns:local="clr-namespace:PersonalFinanceTracker.Wpf"
+             Background="Transparent" Foreground="{DynamicResource Theme.Text}"
              FontFamily="Segoe UI Variable Display, Segoe UI" UseLayoutRounding="True" SnapsToDevicePixels="True">
     <UserControl.Resources>
         <Style x:Key="ReportCard" TargetType="Border" BasedOn="{StaticResource Fintech.KpiCard}"/>
@@ -100,46 +101,90 @@
             </Border>
             <TextBlock x:Name="RangeErrorText" Visibility="Collapsed" Foreground="{DynamicResource Theme.Expense}" Margin="8,0,8,8" TextWrapping="Wrap"/>
 
-            <!-- Unified Horizontal 5-Column KPI Ribbon -->
-            <Border Style="{StaticResource Fintech.Card}" Padding="0" Margin="6,0,6,12">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="1"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="1"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="1"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="1"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
-                    <StackPanel Grid.Column="0" Margin="18,14">
-                        <TextBlock Text="{DynamicResource Str.Reports.KpiIncome}" Style="{StaticResource Fintech.StatLabel}"/>
-                        <TextBlock x:Name="IncomeText" Text="₺0,00" Foreground="{DynamicResource Theme.Income}" FontSize="21" FontWeight="SemiBold" Margin="0,6,0,0" TextTrimming="CharacterEllipsis" Typography.NumeralAlignment="Tabular"/>
-                    </StackPanel>
-                    <Border Grid.Column="1" Background="{DynamicResource Theme.BorderSubtle}"/>
-                    <StackPanel Grid.Column="2" Margin="18,14">
-                        <TextBlock Text="{DynamicResource Str.Reports.KpiExpense}" Style="{StaticResource Fintech.StatLabel}"/>
-                        <TextBlock x:Name="ExpenseText" Text="₺0,00" Foreground="{DynamicResource Theme.Expense}" FontSize="21" FontWeight="SemiBold" Margin="0,6,0,0" TextTrimming="CharacterEllipsis" Typography.NumeralAlignment="Tabular"/>
-                    </StackPanel>
-                    <Border Grid.Column="3" Background="{DynamicResource Theme.BorderSubtle}"/>
-                    <StackPanel Grid.Column="4" Margin="18,14">
-                        <TextBlock Text="{DynamicResource Str.Reports.KpiNet}" Style="{StaticResource Fintech.StatLabel}"/>
-                        <TextBlock x:Name="NetText" Text="₺0,00" Foreground="{DynamicResource Theme.AccentPrimary}" FontSize="21" FontWeight="SemiBold" Margin="0,6,0,0" TextTrimming="CharacterEllipsis" Typography.NumeralAlignment="Tabular"/>
-                    </StackPanel>
-                    <Border Grid.Column="5" Background="{DynamicResource Theme.BorderSubtle}"/>
-                    <StackPanel Grid.Column="6" Margin="18,14">
-                        <TextBlock Text="{DynamicResource Str.Reports.KpiCount}" Style="{StaticResource Fintech.StatLabel}"/>
-                        <TextBlock x:Name="CountText" Text="0" Foreground="{DynamicResource Theme.TextPrimary}" FontSize="21" FontWeight="SemiBold" Margin="0,6,0,0" Typography.NumeralAlignment="Tabular"/>
-                    </StackPanel>
-                    <Border Grid.Column="7" Background="{DynamicResource Theme.BorderSubtle}"/>
-                    <StackPanel Grid.Column="8" Margin="18,14">
-                        <TextBlock Text="{DynamicResource Str.Reports.KpiAverage}" Style="{StaticResource Fintech.StatLabel}"/>
-                        <TextBlock x:Name="AverageText" Text="₺0,00" Foreground="{DynamicResource Theme.TextPrimary}" FontSize="21" FontWeight="SemiBold" Margin="0,6,0,0" TextTrimming="CharacterEllipsis" Typography.NumeralAlignment="Tabular"/>
-                    </StackPanel>
-                </Grid>
-            </Border>
+            <!-- 5 Spaced Glass KPI Cards -->
+            <Grid Margin="6,0,6,14">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="12"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="12"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="12"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="12"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Border Grid.Column="0" Style="{StaticResource Fintech.KpiCard}" Tag="CascadeItem" Padding="18,14">
+                    <Grid>
+                        <Rectangle Height="1.5" VerticalAlignment="Top" Margin="-6,-14,-6,0" Fill="{DynamicResource Theme.CardTopSheen}" IsHitTestVisible="False"/>
+                        <StackPanel VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                <Border Width="24" Height="24" CornerRadius="7" Background="{DynamicResource Theme.IncomeSurface}" BorderBrush="{DynamicResource Theme.PillBorder}" BorderThickness="1" Margin="0,0,7,0">
+                                    <Viewbox Width="11" Height="11"><Canvas Width="24" Height="24"><Path Data="{StaticResource Icon.ArrowUpRight}" Stroke="{DynamicResource Theme.Income}" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Canvas></Viewbox>
+                                </Border>
+                                <TextBlock Text="{DynamicResource Str.Reports.KpiIncome}" Style="{StaticResource Fintech.StatLabel}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <TextBlock x:Name="IncomeText" Text="₺0,00" Foreground="{DynamicResource Theme.Income}" FontSize="21" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Typography.NumeralAlignment="Tabular"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+                <Border Grid.Column="2" Style="{StaticResource Fintech.KpiCard}" Tag="CascadeItem" Padding="18,14">
+                    <Grid>
+                        <Rectangle Height="1.5" VerticalAlignment="Top" Margin="-6,-14,-6,0" Fill="{DynamicResource Theme.CardTopSheen}" IsHitTestVisible="False"/>
+                        <StackPanel VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                <Border Width="24" Height="24" CornerRadius="7" Background="{DynamicResource Theme.ExpenseSurface}" BorderBrush="{DynamicResource Theme.PillBorder}" BorderThickness="1" Margin="0,0,7,0">
+                                    <Viewbox Width="11" Height="11"><Canvas Width="24" Height="24"><Path Data="{StaticResource Icon.ArrowDownRight}" Stroke="{DynamicResource Theme.Expense}" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Canvas></Viewbox>
+                                </Border>
+                                <TextBlock Text="{DynamicResource Str.Reports.KpiExpense}" Style="{StaticResource Fintech.StatLabel}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <TextBlock x:Name="ExpenseText" Text="₺0,00" Foreground="{DynamicResource Theme.Expense}" FontSize="21" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Typography.NumeralAlignment="Tabular"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+                <Border Grid.Column="4" Style="{StaticResource Fintech.KpiCard}" Tag="CascadeItem" Padding="18,14">
+                    <Grid>
+                        <Rectangle Height="1.5" VerticalAlignment="Top" Margin="-6,-14,-6,0" Fill="{DynamicResource Theme.CardTopSheen}" IsHitTestVisible="False"/>
+                        <StackPanel VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                <Border Width="24" Height="24" CornerRadius="7" Background="{DynamicResource Theme.AccentSurface}" BorderBrush="{DynamicResource Theme.PillBorder}" BorderThickness="1" Margin="0,0,7,0">
+                                    <Viewbox Width="11" Height="11"><Canvas Width="24" Height="24"><Path Data="{StaticResource Icon.TrendingUp}" Stroke="{DynamicResource Theme.AccentHover}" StrokeThickness="2.1" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Canvas></Viewbox>
+                                </Border>
+                                <TextBlock Text="{DynamicResource Str.Reports.KpiNet}" Style="{StaticResource Fintech.StatLabel}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <TextBlock x:Name="NetText" Text="₺0,00" Foreground="{DynamicResource Theme.AccentPrimary}" FontSize="21" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Typography.NumeralAlignment="Tabular"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+                <Border Grid.Column="6" Style="{StaticResource Fintech.KpiCard}" Tag="CascadeItem" Padding="18,14">
+                    <Grid>
+                        <Rectangle Height="1.5" VerticalAlignment="Top" Margin="-6,-14,-6,0" Fill="{DynamicResource Theme.CardTopSheen}" IsHitTestVisible="False"/>
+                        <StackPanel VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                <Border Width="24" Height="24" CornerRadius="7" Background="{DynamicResource Theme.InfoSurface}" BorderBrush="{DynamicResource Theme.PillBorder}" BorderThickness="1" Margin="0,0,7,0">
+                                    <Viewbox Width="11" Height="11"><Canvas Width="24" Height="24"><Path Data="{StaticResource Icon.Reports}" Stroke="{DynamicResource Theme.Info}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Canvas></Viewbox>
+                                </Border>
+                                <TextBlock Text="{DynamicResource Str.Reports.KpiCount}" Style="{StaticResource Fintech.StatLabel}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <TextBlock x:Name="CountText" Text="0" Foreground="{DynamicResource Theme.TextPrimary}" FontSize="21" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+                <Border Grid.Column="8" Style="{StaticResource Fintech.KpiCard}" Tag="CascadeItem" Padding="18,14">
+                    <Grid>
+                        <Rectangle Height="1.5" VerticalAlignment="Top" Margin="-6,-14,-6,0" Fill="{DynamicResource Theme.CardTopSheen}" IsHitTestVisible="False"/>
+                        <StackPanel VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                <Border Width="24" Height="24" CornerRadius="7" Background="{DynamicResource Theme.WarningSurface}" BorderBrush="{DynamicResource Theme.PillBorder}" BorderThickness="1" Margin="0,0,7,0">
+                                    <Viewbox Width="11" Height="11"><Canvas Width="24" Height="24"><Path Data="{StaticResource Icon.Sparkle}" Stroke="{DynamicResource Theme.WarningFg}" StrokeThickness="1.9" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Canvas></Viewbox>
+                                </Border>
+                                <TextBlock Text="{DynamicResource Str.Reports.KpiAverage}" Style="{StaticResource Fintech.StatLabel}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <TextBlock x:Name="AverageText" Text="₺0,00" Foreground="{DynamicResource Theme.TextPrimary}" FontSize="21" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Typography.NumeralAlignment="Tabular"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </Grid>
 
             <!-- 3 Clean Underline Sub-Tabs -->
             <Border BorderBrush="{DynamicResource Theme.BorderSubtle}" BorderThickness="0,0,0,1" Margin="6,0,6,14">
@@ -234,7 +279,7 @@
                             <TextBlock Text="Kategoriye göre toplam gider, önceki dönem farkı ve işlem adedi" Foreground="{DynamicResource Theme.TextSecondary}" FontSize="11" Margin="0,2,0,0"/>
                         </StackPanel>
                         <Grid>
-                            <DataGrid x:Name="CategoryGrid" Style="{StaticResource Fintech.DataGrid}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="None" BorderThickness="0" CanUserResizeRows="False" CanUserSortColumns="True" RowHeight="40" ColumnHeaderHeight="36" MinHeight="90" MaxHeight="300">
+                            <DataGrid x:Name="CategoryGrid" Style="{StaticResource Fintech.DataGrid}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="None" BorderThickness="0" CanUserResizeRows="False" CanUserSortColumns="True" RowHeight="40" ColumnHeaderHeight="36" MinHeight="90" MaxHeight="300" Cursor="Hand" MouseLeftButtonUp="CategoryGrid_MouseLeftButtonUp" ToolTip="Tıklayarak bu kategoriye ait işlemleri filtreleyin">
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="KATEGORİ" Binding="{Binding Category}" Width="*" MinWidth="120"/>
                                     <DataGridTextColumn Header="BU DÖNEM" Binding="{Binding CurrentDisplay}" Width="180" MinWidth="140" HeaderStyle="{StaticResource Fintech.DataGridHeaderRight}" ElementStyle="{StaticResource RightCellText}"/>
@@ -292,7 +337,7 @@
                                 </WrapPanel>
                             </Grid>
                             <!-- Edge-to-Edge ForecastChartCanvas directly in card (Zero inner border) -->
-                            <Canvas x:Name="ForecastChartCanvas" DockPanel.Dock="Top" Height="195" Margin="0,0,0,10" ClipToBounds="True" SizeChanged="ForecastChartCanvas_SizeChanged"/>
+                            <Canvas x:Name="ForecastChartCanvas" DockPanel.Dock="Top" Height="195" Margin="0,0,0,10" ClipToBounds="True" local:MotionHelper.IsLineChartRevealTarget="True" SizeChanged="ForecastChartCanvas_SizeChanged"/>
                             <DataGrid x:Name="ProjectionGrid" Style="{StaticResource Fintech.DataGrid}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="None" BorderThickness="0" CanUserResizeRows="False" RowHeight="38" ColumnHeaderHeight="34" MinHeight="180" MaxHeight="280">
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="AY" Binding="{Binding MonthDisplay}" Width="110" MinWidth="95"/>

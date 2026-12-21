@@ -13,6 +13,12 @@ public partial class InvestmentEntryWindow : Window
     private readonly bool _isEditMode;
     private readonly IFinanceServices? _services;
     private CancellationTokenSource? _lookupCts;
+    private CancellationTokenSource? _searchCts;
+    private System.Windows.Threading.DispatcherTimer? _searchDebounceTimer;
+    private long _modalSearchSeq;
+    private bool _syncingModalSearch;
+    private long _modalChartRequestSeq;
+    private string? _lastModalAssetKey;
     private SuggestedAssetTypeHint? _currentSuggestion;
 
     private string _modalRangeKey = "3A";
@@ -170,6 +176,8 @@ public partial class InvestmentEntryWindow : Window
 
         Closed += OnWindowClosed;
         Loaded += OnWindowLoaded;
+        _searchDebounceTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+        _searchDebounceTimer.Tick += OnModalSearchTimerTick;
     }
 
     private void OnWindowClosed(object? sender, EventArgs e)
@@ -178,9 +186,108 @@ public partial class InvestmentEntryWindow : Window
         Loaded -= OnWindowLoaded;
         ModalProChart.TimeframeRequested -= ModalProChart_TimeframeRequested;
         ModalProChart.DetachEvents();
+        if (_searchDebounceTimer is not null)
+        {
+            _searchDebounceTimer.Stop();
+            _searchDebounceTimer.Tick -= OnModalSearchTimerTick;
+            _searchDebounceTimer = null;
+        }
+        _searchCts?.Cancel();
+        _searchCts?.Dispose();
+        _searchCts = null;
         _lookupCts?.Cancel();
         _lookupCts?.Dispose();
         _lookupCts = null;
+    }
+
+    private void ModalUniversalSearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_services is null || _syncingModalSearch || ModalSearchResultsPanel is null)
+            return;
+
+        var q = (ModalUniversalSearchBox.Text ?? string.Empty).Trim();
+        _searchDebounceTimer?.Stop();
+        _searchCts?.Cancel();
+
+        if (q.Length == 0)
+        {
+            ModalSearchResultsList.ItemsSource = null;
+            ModalSearchResultsPanel.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var local = _services.MarketDiscoveryService.SearchLocal(q, 10);
+        BindModalSearchResults(local);
+
+        if (!_services.Database.IsTestDatabase && q.Length >= 2)
+            _searchDebounceTimer?.Start();
+    }
+
+    private async void OnModalSearchTimerTick(object? sender, EventArgs e)
+    {
+        _searchDebounceTimer?.Stop();
+        if (_services is null)
+            return;
+
+        var q = (ModalUniversalSearchBox.Text ?? string.Empty).Trim();
+        if (q.Length < 2)
+            return;
+
+        _searchCts?.Cancel();
+        _searchCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        _searchCts = cts;
+        var seq = ++_modalSearchSeq;
+
+        try
+        {
+            var results = await _services.MarketDiscoveryService.SearchAsync(q, cts.Token, limit: 15);
+            if (cts.IsCancellationRequested || seq != _modalSearchSeq)
+                return;
+            BindModalSearchResults(results);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch
+        {
+        }
+    }
+
+    private void BindModalSearchResults(IReadOnlyList<MarketSearchResult> results)
+    {
+        if (ModalSearchResultsList is null || ModalSearchResultsPanel is null)
+            return;
+
+        _syncingModalSearch = true;
+        try
+        {
+            ModalSearchResultsList.ItemsSource = results;
+            ModalSearchResultsPanel.Visibility = results.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+        finally
+        {
+            _syncingModalSearch = false;
+        }
+    }
+
+    private void ModalSearchResultsList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingModalSearch || ModalSearchResultsList.SelectedItem is not MarketSearchResult hit)
+            return;
+
+        _syncingModalSearch = true;
+        try
+        {
+            ModalSearchResultsList.SelectedItem = null;
+            ModalSearchResultsPanel.Visibility = Visibility.Collapsed;
+        }
+        finally
+        {
+            _syncingModalSearch = false;
+        }
+
+        SelectCatalogOrCustom(hit.AssetType, hit.Symbol, hit.DisplayName, hit.CurrencyCode, hit.LivePrice);
     }
 
     private void OnWindowLoaded(object sender, RoutedEventArgs e)
@@ -587,9 +694,16 @@ public partial class InvestmentEntryWindow : Window
         if (_services is null)
             return;
 
+        _lookupCts?.Cancel();
+        _lookupCts?.Dispose();
+        _lookupCts = null;
+        var seq = ++_modalChartRequestSeq;
+        var requestedRangeKey = _modalRangeKey;
+
         var symbol = GetActiveSymbol();
         if (symbol.Length is < 1 or > 24)
         {
+            ModalProChart.SetLoading(false);
             if (forceLiveRefresh)
                 ShowLookupStatus("Önce geçerli bir sembol girin (örn. THYAO, AAPL, BTC, AFT, GAU).", isError: true);
             return;
@@ -597,14 +711,39 @@ public partial class InvestmentEntryWindow : Window
 
         var currency = GetSelectedCurrency();
         var assetType = GetSelectedAssetType();
+        var assetKey = MarketPriceHistoryStore.BuildAssetKey(symbol, assetType, currency);
         var isPrivacy = _services.AppSecurityService.IsPrivacyModeEnabled;
         var avgCost = TurkishAmountParser.TryParse(AverageCostBox.Text, out var parsedCost) && parsedCost > 0m
             ? parsedCost
             : (decimal?)null;
 
+        // 0. Instant 0ms hit from 90s in-memory OHLCV cache
+        if (!forceLiveRefresh && _services.ChartSeriesCache.TryGet(symbol, assetType, currency, requestedRangeKey, out var memCached)
+            && memCached is not null)
+        {
+            var effectivePrice = memCached.Quote.Price > 0m ? memCached.Quote.Price : memCached.History[^1].ClosePrice;
+            if (applyFetchedPriceToForm && effectivePrice > 0m)
+            {
+                ApplyFetchedPrices(effectivePrice, updateAverageCostIfAuto: !_isEditMode && !_userEditedAverageCost);
+                avgCost = TurkishAmountParser.TryParse(AverageCostBox.Text, out var updatedCost) && updatedCost > 0m
+                    ? updatedCost
+                    : avgCost;
+            }
+            var memMeta = new MarketQuoteMetadata(
+                memCached.Quote.Symbol, assetType, memCached.Quote.CurrencyCode, memCached.Quote.Price,
+                memCached.Quote.PreviousClose, memCached.Quote.DailyChangePercent, memCached.Quote.Source,
+                memCached.Quote.DelayBadge, memCached.Quote.UpdatedAtUtc, memCached.Quote.ResolvedName);
+            _lastModalAssetKey = assetKey;
+            ModalProChart.SetLoading(false);
+            UpdateModalHeaderVisuals(symbol, NameBox.Text, assetType, currency, effectivePrice, memMeta);
+            BindModalChartAndMetrics(memCached.History, currency, memCached.HasOhlc, memCached.IsIntraday, avgCost, isPrivacy, memCached.Quote.UpdatedAtUtc);
+            ShowLookupStatus($"Önbellekten yüklendi ({memCached.Quote.Source} · {memCached.Quote.DelayBadge})", isError: false, isSuccess: true);
+            return;
+        }
+
         // 1. Immediate synchronous check against local SQLite cache (instant rendering in Demo / cached mode)
         var historyStore = _services.CreateMarketPriceHistoryStore();
-        var days = _modalRangeKey switch
+        var days = requestedRangeKey switch
         {
             "1G" => 7,
             "1H" => 7,
@@ -614,9 +753,9 @@ public partial class InvestmentEntryWindow : Window
         };
         var cachedHistory = historyStore.LoadHistory(symbol, assetType, currency, days);
         var allQuotes = historyStore.LoadAllQuoteMetadata();
-        allQuotes.TryGetValue(MarketPriceHistoryStore.BuildAssetKey(symbol, assetType, currency), out var cachedQuote);
+        allQuotes.TryGetValue(assetKey, out var cachedQuote);
         var hasCachedChart = cachedHistory.Count >= 2;
-        if (hasCachedChart && _modalRangeKey != "1G")
+        if (hasCachedChart && requestedRangeKey != "1G")
         {
             var effectivePrice = cachedQuote?.Price ?? cachedHistory[^1].ClosePrice;
             if (applyFetchedPriceToForm && effectivePrice > 0m)
@@ -627,6 +766,19 @@ public partial class InvestmentEntryWindow : Window
                     : avgCost;
             }
 
+            var dbQuote = new MarketPriceQuote(
+                symbol, currency, effectivePrice,
+                cachedQuote?.SourceName ?? "Önbellek",
+                cachedQuote?.LastUpdatedUtc ?? DateTime.UtcNow,
+                cachedQuote?.PreviousClose,
+                cachedQuote?.DailyChangePercent,
+                cachedQuote?.DelayBadge ?? "Kayıtlı",
+                cachedQuote?.ResolvedName);
+            _services.ChartSeriesCache.Set(symbol, assetType, currency, requestedRangeKey,
+                new MarketAssetSnapshot(dbQuote, cachedHistory, assetType != InvestmentAssetType.Fund, false));
+
+            _lastModalAssetKey = assetKey;
+            ModalProChart.SetLoading(false);
             UpdateModalHeaderVisuals(symbol, NameBox.Text, assetType, currency, effectivePrice, cachedQuote);
             BindModalChartAndMetrics(cachedHistory, currency, assetType != InvestmentAssetType.Fund, isIntraday: false, avgCost, isPrivacy, cachedQuote?.LastUpdatedUtc);
 
@@ -638,32 +790,38 @@ public partial class InvestmentEntryWindow : Window
                 return;
             }
         }
-        else if (!forceLiveRefresh && !hasCachedChart)
+        else if (!string.Equals(_lastModalAssetKey, assetKey, StringComparison.OrdinalIgnoreCase))
         {
-            ModalProChart.SetSeries([], currency, assetType != InvestmentAssetType.Fund, false, avgCost, isPrivacy, _modalRangeKey);
+            ModalProChart.SetSeries([], currency, assetType != InvestmentAssetType.Fund, requestedRangeKey == "1G", avgCost, isPrivacy, requestedRangeKey);
             UpdateModalMetrics([], currency, null);
         }
 
         // FixedIncome / deposit items are manual valuation instruments without remote ticker lookup unless explicitly cached
         if (assetType == InvestmentAssetType.FixedIncome && !hasCachedChart)
+        {
+            ModalProChart.SetLoading(false);
             return;
+        }
 
-        _lookupCts?.Cancel();
-        _lookupCts?.Dispose();
         var cts = new CancellationTokenSource();
         _lookupCts = cts;
         var token = cts.Token;
 
         SetLookupBusy(true, symbol);
+        ModalProChart.SetLoading(true);
 
         try
         {
             var marketService = _services.CreateMarketDataService();
-            var snapshot = _modalRangeKey == "1G"
+            var snapshot = requestedRangeKey == "1G"
                 ? await marketService.FetchIntradayHistoryAsync(symbol, assetType, currency, token)
                 : await marketService.LookupSymbolAsync(symbol, assetType, currency, token);
 
-            if (token.IsCancellationRequested || !symbol.Equals(GetActiveSymbol(), StringComparison.OrdinalIgnoreCase))
+            if (token.IsCancellationRequested
+                || seq != _modalChartRequestSeq
+                || !symbol.Equals(GetActiveSymbol(), StringComparison.OrdinalIgnoreCase)
+                || assetType != GetSelectedAssetType()
+                || !string.Equals(requestedRangeKey, _modalRangeKey, StringComparison.OrdinalIgnoreCase))
                 return;
 
             if (snapshot is null || snapshot.Quote.Price <= 0m)
@@ -674,6 +832,13 @@ public partial class InvestmentEntryWindow : Window
             }
 
             historyStore.UpsertSnapshotBatch([(assetType, snapshot)]);
+            var cutoff = DateTime.Today.AddDays(-days);
+            var slicedHistory = snapshot.IsIntraday
+                ? snapshot.History
+                : (snapshot.History.Where(p => p.Date.Date >= cutoff).ToList() is { Count: >= 2 } sl ? sl : snapshot.History);
+            var rangedSnapshot = new MarketAssetSnapshot(snapshot.Quote, slicedHistory, snapshot.HasOhlc, snapshot.IsIntraday);
+            _services.ChartSeriesCache.Set(symbol, assetType, currency, requestedRangeKey, rangedSnapshot);
+            _lastModalAssetKey = assetKey;
 
             var q = snapshot.Quote;
             if (applyFetchedPriceToForm && !_focusPriceOnly)
@@ -712,7 +877,7 @@ public partial class InvestmentEntryWindow : Window
                 q.ResolvedName);
 
             UpdateModalHeaderVisuals(symbol, NameBox.Text, assetType, currency, q.Price, liveMeta);
-            BindModalChartAndMetrics(snapshot.History, currency, snapshot.HasOhlc, snapshot.IsIntraday, avgCost, isPrivacy, q.UpdatedAtUtc);
+            BindModalChartAndMetrics(rangedSnapshot.History, currency, rangedSnapshot.HasOhlc, rangedSnapshot.IsIntraday, avgCost, isPrivacy, q.UpdatedAtUtc);
 
             var pctText = q.DailyChangePercent.HasValue
                 ? $" · Günlük {(q.DailyChangePercent.Value > 0m ? "+" : string.Empty)}{q.DailyChangePercent.Value:0.##}%"
@@ -726,13 +891,16 @@ public partial class InvestmentEntryWindow : Window
         }
         catch (Exception ex)
         {
-            if (!hasCachedChart)
+            if (seq == _modalChartRequestSeq && !hasCachedChart)
                 ShowLookupStatus($"Fiyat sorgusu başarısız: {ex.Message}", isError: true);
         }
         finally
         {
-            if (_lookupCts == cts)
+            if (seq == _modalChartRequestSeq)
+            {
+                ModalProChart.SetLoading(false);
                 SetLookupBusy(false, symbol);
+            }
         }
     }
 

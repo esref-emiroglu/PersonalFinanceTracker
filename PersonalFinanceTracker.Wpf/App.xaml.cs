@@ -31,10 +31,12 @@ public partial class App : Application
         try
         {
             DatabaseSchemaUpgradeService.EnsureUpToDate(services.Database);
+            if (File.Exists(services.Database.PathName))
+                services.DatabaseMaintenanceService.EnsureRecommendedIndexes();
         }
         catch (Exception ex)
         {
-            MessageBox.Show(
+            ThemedMessageDialog.Show(
                 $"Yerel veritabanı şeması v{WorkspaceSchemaMigrator.CurrentVersion} sürümüne yükseltilemedi. Mevcut verileriniz Backups/ ön-yedeğiyle korunmuştur.\n\n{ex.Message}",
                 "Veritabanı Şema Yükseltme",
                 MessageBoxButton.OK,
@@ -76,7 +78,7 @@ public partial class App : Application
                     File.WriteAllText(Path.Combine(root, "preview-prepare-error.txt"), ex.ToString());
             }
             catch (Exception) { }
-            MessageBox.Show($"Güvenli görsel test veritabanı hazırlanamadı. Gerçek veritabanına dokunulmadı.\n\n{ex.Message}",
+            ThemedMessageDialog.Show($"Güvenli görsel test veritabanı hazırlanamadı. Gerçek veritabanına dokunulmadı.\n\n{ex.Message}",
                 "Görsel Test Hazırlığı", MessageBoxButton.OK, MessageBoxImage.Error);
             return 3;
         }
@@ -103,7 +105,7 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Test veritabanı doğrulanamadı. Gerçek veritabanına geçiş yapılmadı.\n\n{ex.Message}",
+            ThemedMessageDialog.Show($"Test veritabanı doğrulanamadı. Gerçek veritabanına geçiş yapılmadı.\n\n{ex.Message}",
                 "Test Veritabanı", MessageBoxButton.OK, MessageBoxImage.Error);
             return 2;
         }

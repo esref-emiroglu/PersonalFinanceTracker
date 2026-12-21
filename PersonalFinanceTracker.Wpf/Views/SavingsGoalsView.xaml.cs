@@ -24,6 +24,7 @@ public partial class SavingsGoalsView : UserControl
         _services = services ?? throw new ArgumentNullException(nameof(services));
         _viewModel = _services.GetRequiredService<SavingsGoalsViewModel>();
         _viewModel.RecordsChanged += OnViewModelRecordsChanged;
+        _services.AppSecurityService.PrivacyModeChanged += OnPrivacyModeChanged;
         DataContext = _viewModel;
         InitializeComponent();
         Loaded += (_, _) => Refresh();
@@ -31,7 +32,17 @@ public partial class SavingsGoalsView : UserControl
 
     private void OnViewModelRecordsChanged() => RecordsChanged?.Invoke();
 
-    internal void DetachEvents() => _viewModel.RecordsChanged -= OnViewModelRecordsChanged;
+    private void OnPrivacyModeChanged()
+    {
+        if (Dispatcher.CheckAccess()) Refresh();
+        else Dispatcher.BeginInvoke(Refresh);
+    }
+
+    internal void DetachEvents()
+    {
+        _viewModel.RecordsChanged -= OnViewModelRecordsChanged;
+        _services.AppSecurityService.PrivacyModeChanged -= OnPrivacyModeChanged;
+    }
 
     public void Refresh()
     {
@@ -48,7 +59,7 @@ public partial class SavingsGoalsView : UserControl
             return;
         }
 
-        var rows = _viewModel.Goals.Select(summary => new SavingsGoalCardRow(summary)).ToList();
+        var rows = _viewModel.Goals.Select(summary => new SavingsGoalCardRow(summary, Money)).ToList();
         GoalList.ItemsSource = rows;
         TotalTargetText.Text = Money(_viewModel.TotalTarget);
         TotalSavedText.Text = Money(_viewModel.TotalSaved);
@@ -122,24 +133,26 @@ public partial class SavingsGoalsView : UserControl
         ErrorText.Visibility = Visibility.Visible;
     }
 
-    private static string Money(decimal amount) => amount.ToString("C2", TurkishCulture);
+    private string Money(decimal amount) => _services.AppSecurityService.IsPrivacyModeEnabled
+        ? "₺ ••••"
+        : amount.ToString("C2", TurkishCulture);
 
     private sealed class SavingsGoalCardRow
     {
-        internal SavingsGoalCardRow(SavingsGoalSummary summary)
+        internal SavingsGoalCardRow(SavingsGoalSummary summary, Func<decimal, string> formatMoney)
         {
             var goal = summary.Goal;
             var metrics = summary.Metrics;
             Record = new SavingsGoalWriteRecord(goal.Id, goal.Name, goal.Target, goal.Saved);
             Name = goal.Name;
-            TargetLine = $"Hedef: {Money(goal.Target)}";
-            SavedText = Money(goal.Saved);
-            RemainingText = Money(metrics.Remaining);
+            TargetLine = $"Hedef: {formatMoney(goal.Target)}";
+            SavedText = formatMoney(goal.Saved);
+            RemainingText = formatMoney(metrics.Remaining);
             PercentageText = $"{metrics.Percentage.ToString("0.#", TurkishCulture)}%";
             ProgressValue = metrics.ProgressValue;
             StatusText = metrics.IsExceeded ? "Hedef aşıldı" : metrics.IsComplete ? "Hedef tamamlandı" : "Birikim devam ediyor";
             ExtraText = metrics.IsExceeded
-                ? $"Hedefin {Money(goal.Saved - goal.Target)} üzerindesiniz"
+                ? $"Hedefin {formatMoney(goal.Saved - goal.Target)} üzerindesiniz"
                 : summary.EstimatedMonthsToComplete is > 0m
                     ? $"Hedefe kalan tutar (~{summary.EstimatedMonthsToComplete.Value.ToString("0.#", TurkishCulture)} ay)"
                     : "Hedefe kalan tutar";

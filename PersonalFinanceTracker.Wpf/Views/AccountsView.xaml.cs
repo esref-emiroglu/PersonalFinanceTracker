@@ -67,7 +67,7 @@ public partial class AccountsView : UserControl
         AssetsTotal.Text = FormatCurrency(_viewModel.TotalTryAssets, "TRY");
         DebtTotal.Text = FormatCurrency(_viewModel.TotalTryCardDebt, "TRY");
         AccountCount.Text = _viewModel.ActiveAccountCount.ToString("N0", tr);
-        CurrencyInfo.Text = _viewModel.ActiveCurrencies;
+        CurrencyInfo.Text = string.IsNullOrWhiteSpace(_viewModel.ActiveCurrencies) ? "—" : _viewModel.ActiveCurrencies;
 
         var filtered = _viewModel.FilteredAccounts;
         AccountsList.ItemsSource = filtered;
@@ -75,6 +75,8 @@ public partial class AccountsView : UserControl
         EmptyPanel.Visibility = filtered.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         EmptyTitle.Text = _viewModel.IncludeArchived ? "Bu filtrede hesap yok" : "Henüz hesap yok";
         EmptyDescription.Text = _viewModel.IncludeArchived ? "Seçili türde gösterilecek hesap bulunamadı." : "Bir nakit, banka veya kredi kartı hesabı ekleyerek başlayın.";
+        if (EmptyAddAccountButton is not null)
+            EmptyAddAccountButton.Visibility = !_viewModel.IncludeArchived && _viewModel.SupportsAccountsSchema ? Visibility.Visible : Visibility.Collapsed;
 
         UpdateSelectedAccountDetails();
         UpdateSelectedCardVisuals();
@@ -275,7 +277,7 @@ public partial class AccountsView : UserControl
         var cards = _viewModel.AllAccounts.Where(a => !a.IsArchived && a.Type == FinancialAccountType.CreditCard).ToList();
         if (cards.Count == 0)
         {
-            MessageBox.Show(Window.GetWindow(this), "Önce aktif bir kredi kartı ekleyin.", "Kart gerekli", MessageBoxButton.OK, MessageBoxImage.Information);
+            ThemedMessageDialog.Show(Window.GetWindow(this), "Önce aktif bir kredi kartı ekleyin.", "Kart gerekli", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
@@ -288,7 +290,7 @@ public partial class AccountsView : UserControl
         }
         catch (Exception ex)
         {
-            MessageBox.Show(Window.GetWindow(this), $"Taksit planı kaydedilemedi.\n\n{ex.Message}", "Taksitli Harcama", MessageBoxButton.OK, MessageBoxImage.Warning);
+            ThemedMessageDialog.Show(Window.GetWindow(this), $"Taksit planı kaydedilemedi.\n\n{ex.Message}", "Taksitli Harcama", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -300,7 +302,7 @@ public partial class AccountsView : UserControl
         var allAccounts = _viewModel.AllAccounts;
         if (!allAccounts.Any(a => !a.IsArchived && a.Type != FinancialAccountType.CreditCard))
         {
-            MessageBox.Show(Window.GetWindow(this), "Ekstre ödemesi için önce aktif bir nakit veya banka hesabı oluşturun.", "Hesap gerekli", MessageBoxButton.OK, MessageBoxImage.Information);
+            ThemedMessageDialog.Show(Window.GetWindow(this), "Ekstre ödemesi için önce aktif bir nakit veya banka hesabı oluşturun.", "Hesap gerekli", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
@@ -319,7 +321,7 @@ public partial class AccountsView : UserControl
         }
         catch (Exception ex)
         {
-            MessageBox.Show(Window.GetWindow(this), $"Ekstre ödemesi kaydedilemedi.\n\n{ex.Message}", "Ekstre Ödeme", MessageBoxButton.OK, MessageBoxImage.Warning);
+            ThemedMessageDialog.Show(Window.GetWindow(this), $"Ekstre ödemesi kaydedilemedi.\n\n{ex.Message}", "Ekstre Ödeme", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -330,17 +332,17 @@ public partial class AccountsView : UserControl
             var allAccounts = _viewModel.AllAccounts;
             if (!allAccounts.Any(a => !a.IsArchived && a.Type != FinancialAccountType.CreditCard))
             {
-                MessageBox.Show(Window.GetWindow(this), "Önce aktif bir nakit veya banka hesabı oluşturun.", "Hesap gerekli", MessageBoxButton.OK, MessageBoxImage.Information);
+                ThemedMessageDialog.Show(Window.GetWindow(this), "Önce aktif bir nakit veya banka hesabı oluşturun.", "Hesap gerekli", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
             if (type == AccountMovementType.Transfer && !allAccounts.Any(a => !a.IsArchived && a.Type != FinancialAccountType.CreditCard))
             {
-                MessageBox.Show(Window.GetWindow(this), "Transfer için kullanılabilir hesap bulunamadı.", "Hesap gerekli", MessageBoxButton.OK, MessageBoxImage.Information);
+                ThemedMessageDialog.Show(Window.GetWindow(this), "Transfer için kullanılabilir hesap bulunamadı.", "Hesap gerekli", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
             if (type == AccountMovementType.CreditCardPayment && !allAccounts.Any(a => !a.IsArchived && a.Type == FinancialAccountType.CreditCard))
             {
-                MessageBox.Show(Window.GetWindow(this), "Ödeme için önce aktif bir kredi kartı ekleyin.", "Kart gerekli", MessageBoxButton.OK, MessageBoxImage.Information);
+                ThemedMessageDialog.Show(Window.GetWindow(this), "Ödeme için önce aktif bir kredi kartı ekleyin.", "Kart gerekli", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
             var rates = _services.CreateExchangeRateStore().LoadAll();
@@ -366,7 +368,7 @@ public partial class AccountsView : UserControl
         }
         catch (Exception ex)
         {
-            MessageBox.Show(Window.GetWindow(this), $"Hareket kaydedilemedi.\n\n{ex.Message}", "Hesap hareketi", MessageBoxButton.OK, MessageBoxImage.Warning);
+            ThemedMessageDialog.Show(Window.GetWindow(this), $"Hareket kaydedilemedi.\n\n{ex.Message}", "Hesap hareketi", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -401,7 +403,7 @@ public partial class AccountsView : UserControl
     private void ArchiveAccount(FinancialAccount account)
     {
         var action = account.IsArchived ? "yeniden etkinleştirilsin" : "arşivlensin";
-        if (MessageBox.Show(Window.GetWindow(this), $"‘{account.Name}’ hesabı {action} mi?\nHareket geçmişi korunacaktır.", "Hesap durumu", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        if (ThemedMessageDialog.Show(Window.GetWindow(this), $"‘{account.Name}’ hesabı {action} mi?\nHareket geçmişi korunacaktır.", "Hesap durumu", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         Save(() => _viewModel.SetAccountArchived(account.Id, !account.IsArchived));
     }
 
@@ -423,13 +425,13 @@ public partial class AccountsView : UserControl
         }
         catch (Exception ex)
         {
-            MessageBox.Show(Window.GetWindow(this), $"Hesap silinemedi. İşlem geçmişi bulunan hesapları arşivleyebilirsiniz.\n\n{ex.Message}", "Hesap silinemedi", MessageBoxButton.OK, MessageBoxImage.Warning);
+            ThemedMessageDialog.Show(Window.GetWindow(this), $"Hesap silinemedi. İşlem geçmişi bulunan hesapları arşivleyebilirsiniz.\n\n{ex.Message}", "Hesap silinemedi", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
     private void Save(Action write)
     {
         try { write(); SyncFromViewModel(); }
-        catch (Exception ex) { MessageBox.Show(Window.GetWindow(this), $"Hesap kaydedilemedi.\n\n{ex.Message}", "Hesap", MessageBoxButton.OK, MessageBoxImage.Error); }
+        catch (Exception ex) { ThemedMessageDialog.Show(Window.GetWindow(this), $"Hesap kaydedilemedi.\n\n{ex.Message}", "Hesap", MessageBoxButton.OK, MessageBoxImage.Error); }
     }
 }

@@ -21,7 +21,7 @@ public partial class BudgetEntryWindow : Window
         var items = categories.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).ToList();
         if (existing is not null && !items.Contains(existing.Category, StringComparer.OrdinalIgnoreCase))
             items.Add(existing.Category);
-        CategoryBox.ItemsSource = items.Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x).ToList();
+        CategoryBox.ItemsSource = DefaultCategoryCatalog.MergeWithCustom(items, "Gider", LocalizationManager.CurrentLanguageCode);
         CategoryBox.Text = existing?.Category ?? string.Empty;
         LimitBox.Text = existing?.LimitAmount.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("tr-TR")) ?? string.Empty;
 

@@ -44,6 +44,7 @@ internal sealed class YahooFinanceMarketProvider
         var candidates = new List<string>(2);
         if ((assetType == InvestmentAssetType.Stock || assetType == InvestmentAssetType.Fund)
             && string.Equals(currency, "TRY", StringComparison.OrdinalIgnoreCase)
+            && !cleanSymbol.StartsWith('^')
             && !cleanSymbol.Contains('.', StringComparison.Ordinal)
             && !cleanSymbol.Contains('=', StringComparison.Ordinal)
             && !cleanSymbol.Contains('-', StringComparison.Ordinal))

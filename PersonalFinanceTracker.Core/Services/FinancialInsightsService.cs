@@ -21,7 +21,8 @@ internal sealed record FinancialHealthScoreBreakdown(
     decimal AverageMonthlyIncome,
     decimal AverageMonthlyExpense,
     decimal FutureInstallmentObligation,
-    IReadOnlyList<FinancialInsight> Insights);
+    IReadOnlyList<FinancialInsight> Insights,
+    bool HasInsufficientData = false);
 
 internal sealed class FinancialInsightsService
 {
@@ -130,20 +131,43 @@ internal sealed class FinancialInsightsService
             ? (investmentAssets / totalAssets) * 100m
             : 0m;
 
-        var savingsScore = (int)Math.Round(Math.Clamp(savingsRate / 30m, 0m, 1m) * 30m);
-        var runwayScore = (int)Math.Round(Math.Clamp(runwayMonths / 6m, 0m, 1m) * 30m);
-        var debtScore = (int)Math.Round(Math.Clamp(1m - (debtToAssetRatio / 80m), 0m, 1m) * 25m);
-        var investmentScore = (int)Math.Round(Math.Clamp(investmentRatio / 30m, 0m, 1m) * 15m);
-        var overallScore = Math.Clamp(savingsScore + runwayScore + debtScore + investmentScore, 0, 100);
+        var hasNoFinancialData = totalAssets == 0m
+            && totalDebt == 0m
+            && windowTx.Count == 0
+            && futureInstallmentTotal == 0m;
 
-        var grade = overallScore switch
+        int savingsScore;
+        int runwayScore;
+        int debtScore;
+        int investmentScore;
+        int overallScore;
+        string grade;
+        if (hasNoFinancialData)
         {
-            >= 85 => "Mükemmel",
-            >= 70 => "Güçlü",
-            >= 50 => "Dengeli",
-            >= 30 => "Geliştirilmeli",
-            _ => "Kritik"
-        };
+            savingsScore = 0;
+            runwayScore = 0;
+            debtScore = 0;
+            investmentScore = 0;
+            overallScore = 0;
+            grade = "Veri bekleniyor";
+        }
+        else
+        {
+            savingsScore = (int)Math.Round(Math.Clamp(savingsRate / 30m, 0m, 1m) * 30m);
+            runwayScore = (int)Math.Round(Math.Clamp(runwayMonths / 6m, 0m, 1m) * 30m);
+            debtScore = (int)Math.Round(Math.Clamp(1m - (debtToAssetRatio / 80m), 0m, 1m) * 25m);
+            investmentScore = (int)Math.Round(Math.Clamp(investmentRatio / 30m, 0m, 1m) * 15m);
+            overallScore = Math.Clamp(savingsScore + runwayScore + debtScore + investmentScore, 0, 100);
+
+            grade = overallScore switch
+            {
+                >= 85 => "Mükemmel",
+                >= 70 => "Güçlü",
+                >= 50 => "Dengeli",
+                >= 30 => "Geliştirilmeli",
+                _ => "Kritik"
+            };
+        }
 
         var insights = new List<FinancialInsight>();
         if (avgIncome > 0m)
@@ -196,7 +220,8 @@ internal sealed class FinancialInsightsService
             decimal.Round(avgIncome, 2),
             decimal.Round(avgExpense, 2),
             decimal.Round(futureInstallmentTotal, 2),
-            insights);
+            insights,
+            hasNoFinancialData);
     }
 
     private static string NormalizeCurrency(string? code)

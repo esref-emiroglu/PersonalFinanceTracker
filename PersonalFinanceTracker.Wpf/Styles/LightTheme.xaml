@@ -70,6 +70,7 @@
     <SolidColorBrush x:Key="Theme.DialogBg" Color="#FFFFFF" />
     <SolidColorBrush x:Key="Theme.DialogBorder" Color="#E6E9EF" />
     <SolidColorBrush x:Key="Theme.OverlayBg" Color="#CCF6F7F9" />
+    <SolidColorBrush x:Key="Theme.ModalBackdrop" Color="#440F172A" />
     <SolidColorBrush x:Key="Theme.InnerPanelBg" Color="#F8FAFC" />
     <SolidColorBrush x:Key="Theme.InnerPanelBorder" Color="#E8EBF0" />
     <SolidColorBrush x:Key="Theme.GridHeaderBg" Color="#FAFBFD" />
@@ -98,6 +99,38 @@
     <SolidColorBrush x:Key="Theme.FooterBg" Color="#FFFFFF" />
 
     <!-- Flat Architectural Borders & Matte Data Brushes -->
+    <LinearGradientBrush x:Key="Theme.CardGlassFill" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#FFFFFF" Offset="0" />
+        <GradientStop Color="#FAFBFD" Offset="1" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="Theme.CardTopSheen" StartPoint="0,0" EndPoint="1,0">
+        <GradientStop Color="#00FFFFFF" Offset="0" />
+        <GradientStop Color="#00FFFFFF" Offset="1" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="Theme.CardGlassBorder" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#E5E8F0" Offset="0" />
+        <GradientStop Color="#EAEDF2" Offset="1" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="Theme.CardGlassHoverBorder" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#CBD5E1" Offset="0" />
+        <GradientStop Color="#D8DCE6" Offset="1" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="Theme.SidebarBorder" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#E6E9EF" Offset="0" />
+        <GradientStop Color="#E6E9EF" Offset="1" />
+    </LinearGradientBrush>
+    <RadialGradientBrush x:Key="Theme.AuroraTopRight" Center="0.88,0.08" GradientOrigin="0.88,0.08" RadiusX="0.5" RadiusY="0.5">
+        <GradientStop Color="#00000000" Offset="0" />
+        <GradientStop Color="#00000000" Offset="1" />
+    </RadialGradientBrush>
+    <RadialGradientBrush x:Key="Theme.AuroraLeftMid" Center="0.16,0.36" GradientOrigin="0.16,0.36" RadiusX="0.5" RadiusY="0.5">
+        <GradientStop Color="#00000000" Offset="0" />
+        <GradientStop Color="#00000000" Offset="1" />
+    </RadialGradientBrush>
+    <RadialGradientBrush x:Key="Theme.AuroraBottomRight" Center="0.84,0.88" GradientOrigin="0.84,0.88" RadiusX="0.5" RadiusY="0.5">
+        <GradientStop Color="#00000000" Offset="0" />
+        <GradientStop Color="#00000000" Offset="1" />
+    </RadialGradientBrush>
     <LinearGradientBrush x:Key="Theme.CardBorderGradient" StartPoint="0,0" EndPoint="0,1">
         <GradientStop Color="#EAEDF2" Offset="0" />
         <GradientStop Color="#EAEDF2" Offset="1" />
@@ -141,6 +174,11 @@
     <LinearGradientBrush x:Key="Theme.ChartExpenseFill" StartPoint="0,0" EndPoint="0,1">
         <GradientStop Color="#18EF4444" Offset="0" />
         <GradientStop Color="#00EF4444" Offset="1" />
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="Theme.ChartPortfolioStroke" Color="#4F5BD5" />
+    <LinearGradientBrush x:Key="Theme.ChartPortfolioFill" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#2E4F5BD5" Offset="0" />
+        <GradientStop Color="#004F5BD5" Offset="1" />
     </LinearGradientBrush>
     <LinearGradientBrush x:Key="Theme.ChartIncomeBarGradient" StartPoint="0,0" EndPoint="0,1">
         <GradientStop Color="#10B981" Offset="0" />

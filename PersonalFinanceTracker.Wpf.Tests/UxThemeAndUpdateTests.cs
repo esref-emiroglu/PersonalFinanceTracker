@@ -285,10 +285,10 @@ public sealed class UxThemeWpfTests(WpfApplicationFixture wpf)
                         var grid = Assert.IsType<DataGrid>(txView.FindName("TransactionsGrid"));
                         Assert.Equal(DataGridSelectionMode.Extended, grid.SelectionMode);
 
-                        // Live swap back to Dark while window is open
+                        // Live swap back to Dark (Midnight Glass) while window is open
                         ThemeManager.ApplyTheme(AppThemeMode.Dark);
                         var darkBg = Assert.IsType<SolidColorBrush>(Application.Current.Resources["Theme.Background"]);
-                        Assert.Equal(Color.FromRgb(0x12, 0x14, 0x18), darkBg.Color);
+                        Assert.Equal(Color.FromRgb(0x06, 0x09, 0x13), darkBg.Color);
                         Assert.False(ThemeManager.IsLightActive);
                     }
                     finally

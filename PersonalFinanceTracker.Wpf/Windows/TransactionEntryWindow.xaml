@@ -47,9 +47,12 @@
                     <TextBlock Grid.Row="2" Text="{DynamicResource Str.TxDialog.AmountLabel}" Style="{StaticResource FormLabel}"/>
                     <TextBox x:Name="AmountBox" Grid.Row="3" HorizontalAlignment="Stretch" Style="{StaticResource Fintech.TextBox}" Margin="0,0,0,11" ToolTip="Örnek: 1250,50" TextChanged="AmountBox_TextChanged"/>
                     <TextBlock Grid.Row="4" Text="{DynamicResource Str.TxDialog.DescriptionLabel}" Style="{StaticResource FormLabel}"/>
-                    <TextBox x:Name="DescriptionBox" Grid.Row="5" HorizontalAlignment="Stretch" Style="{StaticResource Fintech.TextBox}" Margin="0,0,0,11" ToolTip="İşlemi kısaca açıklayın"/>
+                    <TextBox x:Name="DescriptionBox" Grid.Row="5" HorizontalAlignment="Stretch" Style="{StaticResource Fintech.TextBox}" Margin="0,0,0,11" ToolTip="İşlemi kısaca açıklayın" TextChanged="DescriptionBox_TextChanged"/>
                     <TextBlock Grid.Row="6" Text="{DynamicResource Str.TxDialog.CategoryLabel}" Style="{StaticResource FormLabel}"/>
-                    <ComboBox x:Name="CategoryBox" Grid.Row="7" HorizontalAlignment="Stretch" Style="{StaticResource Fintech.ComboBox}" IsEditable="True" IsTextSearchEnabled="True" Margin="0,0,0,11"/>
+                    <StackPanel Grid.Row="7" Margin="0,0,0,11">
+                        <ComboBox x:Name="CategoryBox" HorizontalAlignment="Stretch" Style="{StaticResource Fintech.ComboBox}" IsEditable="True" IsTextSearchEnabled="True" Margin="0"/>
+                        <TextBlock x:Name="CategorySuggestionHint" Foreground="{DynamicResource Theme.TextMuted}" FontSize="10.5" Margin="2,4,0,0" Visibility="Collapsed" TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
                     <TextBlock Grid.Row="8" Text="{DynamicResource Str.TxDialog.DateLabel}" Style="{StaticResource FormLabel}"/>
                     <DatePicker x:Name="DateBox" Grid.Row="9" HorizontalAlignment="Stretch" Style="{StaticResource Fintech.DatePicker}" Margin="0,0,0,4"/>
                     <TextBlock x:Name="AccountLabel" Grid.Row="10" Text="{DynamicResource Str.TxDialog.AccountLabel}" Style="{StaticResource FormLabel}" Margin="1,8,0,6" Visibility="Collapsed"/>

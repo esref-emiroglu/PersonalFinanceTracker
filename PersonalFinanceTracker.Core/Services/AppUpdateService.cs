@@ -40,7 +40,7 @@ public sealed class AppUpdateService
             ? new HttpClient()
             : new HttpClient(httpMessageHandler, disposeHandler: false);
         _httpClient.Timeout = TimeSpan.FromSeconds(5);
-        _httpClient.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("PersonalFinanceTracker", "2.7.2"));
+        _httpClient.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("PersonalFinanceTracker", "2.8.0"));
         _httpClient.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
 
         _currentVersion = string.IsNullOrWhiteSpace(currentVersion)
@@ -102,7 +102,7 @@ public sealed class AppUpdateService
             var latestDisplay = latestSemVer.ToString(3);
             if (!TryParseSemVer(_currentVersion, out var currentSemVer))
             {
-                currentSemVer = new Version(2, 7, 2);
+                currentSemVer = new Version(2, 8, 0);
             }
 
             if (latestSemVer > currentSemVer)
@@ -197,7 +197,7 @@ public sealed class AppUpdateService
         }
 
         var ver = assembly.GetName().Version;
-        return ver is not null ? $"{ver.Major}.{ver.Minor}.{Math.Max(0, ver.Build)}" : "2.7.2";
+        return ver is not null ? $"{ver.Major}.{ver.Minor}.{Math.Max(0, ver.Build)}" : "2.8.0";
     }
 
     private static string NormalizeVersionText(string raw)

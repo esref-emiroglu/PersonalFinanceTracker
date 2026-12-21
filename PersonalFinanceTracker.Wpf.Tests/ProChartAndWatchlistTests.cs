@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 using Microsoft.Data.Sqlite;
 using PersonalFinanceTracker.Core;
+using PersonalFinanceTracker.Wpf.Controls;
 using Xunit;
 
 namespace PersonalFinanceTracker.Wpf.Tests;
@@ -684,5 +685,669 @@ public sealed class InvestmentEntryModalTests(WpfApplicationFixture wpf)
             SqliteConnection.ClearAllPools();
             try { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); } catch { }
         }
+    }
+
+    [Fact]
+    public void ChartRangeSwitch_RapidSequence_CancelsStaleResponse_AndServesCachedRangeInstantly()
+    {
+        // 1. Verify MarketChartSeriesCache 90s TTL expiration directly
+        var clock = new DateTime(2026, 12, 19, 12, 0, 0, DateTimeKind.Utc);
+        var cache = new MarketChartSeriesCache(TimeSpan.FromSeconds(90), () => clock);
+        var sampleSnap = new MarketAssetSnapshot(
+            new MarketPriceQuote("BTC", "USD", 90_000m, "Binance", clock, 88_000m, 2.27m, "Canlı", "Bitcoin"),
+            [new MarketPricePoint(clock.AddMinutes(-15), 89_500m, 89_000m, 90_200m, 89_200m, 120m)],
+            HasOhlc: true,
+            IsIntraday: true);
+        cache.Set("BTC", InvestmentAssetType.Crypto, "USD", "1G", sampleSnap);
+        Assert.True(cache.TryGet("btc", InvestmentAssetType.Crypto, "usd", "1g", out var hit));
+        Assert.Equal(90_000m, hit!.Quote.Price);
+        clock = clock.AddSeconds(89);
+        Assert.True(cache.TryGet("BTC", InvestmentAssetType.Crypto, "USD", "1G", out _));
+        clock = clock.AddSeconds(2); // 91s total -> expired
+        Assert.False(cache.TryGet("BTC", InvestmentAssetType.Crypto, "USD", "1G", out _));
+
+        // 2. Verify rapid 1H -> 1A -> 1G race cancellation & 0-call cache hit on WPF STA
+        var root = Path.Combine(Path.GetTempPath(), "pft-chart-race", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var dbPath = Path.Combine(root, "transactions-preview.db");
+            UiPreviewDatabaseBuilder.Create(dbPath, root, includeInvestments: false);
+            var db = FinanceDatabase.ForTest(dbPath, root);
+            var wsCtx = new WorkspaceContext();
+            wsCtx.Select(new WorkspaceRecord(1, "Test", WorkspaceType.Personal, DateTime.UtcNow));
+
+            var provider = new ControllableMarketDataProvider();
+            var services = FinanceServiceContainer.CreateForDatabase(db, wsCtx, provider);
+
+            // Seed cached 1A history for THYAO so 1A resolves immediately from cache without calling provider
+            var histStore = services.CreateMarketPriceHistoryStore();
+            var start = DateTime.Today.AddDays(-35);
+            var pts30 = Enumerable.Range(0, 36)
+                .Select(i => new MarketPricePoint(start.AddDays(i), 300m + i, 299m + i, 302m + i, 298m + i, 1_000_000m))
+                .ToList();
+            pts30[^1] = new MarketPricePoint(DateTime.Today, 335m, 332m, 337m, 331m, 1_500_000m);
+            histStore.UpsertSnapshotBatch(
+            [
+                (InvestmentAssetType.Stock, new MarketAssetSnapshot(
+                    new MarketPriceQuote("THYAO", "TRY", 335m, "Yahoo", DateTime.UtcNow, 330m, 1.52m, "15 dk gecikmeli", "Türk Hava Yolları"),
+                    pts30,
+                    HasOhlc: true))
+            ]);
+
+            var firstIntradayStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var firstIntradayCancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var firstIntradayRelease = new TaskCompletionSource<MarketAssetSnapshot?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var secondIntradayRelease = new TaskCompletionSource<MarketAssetSnapshot?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var intradayCallCount = 0;
+
+            provider.OnIntraday = (symbol, type, currency, ct) =>
+            {
+                var callNum = Interlocked.Increment(ref intradayCallCount);
+                if (callNum == 1)
+                {
+                    ct.Register(() => firstIntradayCancelled.TrySetResult());
+                    firstIntradayStarted.TrySetResult();
+                    return firstIntradayRelease.Task;
+                }
+                return secondIntradayRelease.Task;
+            };
+
+            wpf.Invoke(() =>
+            {
+                var invView = new InvestmentsView(services);
+                var chart = Assert.IsType<ProMarketChartControl>(invView.FindName("TerminalProChart"));
+                try
+                {
+                    // Open terminal on THYAO (3A loads from SQLite cache and warms 90s memory cache)
+                    invView.SwitchToTerminalTab("THYAO");
+                    PumpDispatcher();
+                    Assert.Equal("TRY", chart.CurrencyCode);
+                    Assert.Equal(335m, chart.LastClosePrice);
+
+                    // Fire slow 1G request #1
+                    var slowTask1 = invView.RequestTerminalTimeframeAsync("1G");
+                    PumpDispatcher();
+                    Assert.True(chart.IsLoading);
+                    Assert.True(WaitWithDispatcher(firstIntradayStarted.Task, 3000));
+
+                    // Quickly switch 1H -> 1A (both hit SQLite/memory cache and cancel slow 1G #1)
+                    var t1H = invView.RequestTerminalTimeframeAsync("1H");
+                    Assert.True(t1H.IsCompleted);
+                    Assert.Equal("1H", chart.ActiveRangeKey);
+                    Assert.True(WaitWithDispatcher(firstIntradayCancelled.Task, 3000));
+
+                    var t1A = invView.RequestTerminalTimeframeAsync("1A");
+                    Assert.True(t1A.IsCompleted);
+                    Assert.Equal("1A", chart.ActiveRangeKey);
+
+                    // Now switch back to 1G -> launches fresh request #2
+                    var task2 = invView.RequestTerminalTimeframeAsync("1G");
+                    PumpDispatcher();
+
+                    // Resolve stale request #1 with bogus price 111m (MUST NOT overwrite current 1G state)
+                    var staleSnap = new MarketAssetSnapshot(
+                        new MarketPriceQuote("THYAO", "TRY", 111m, "Yahoo", DateTime.UtcNow, 110m, 0.9m, "Canlı", "Türk Hava Yolları"),
+                        [
+                            new MarketPricePoint(DateTime.Today.AddHours(10), 110m, 109m, 112m, 109m, 500m),
+                            new MarketPricePoint(DateTime.Today.AddHours(11), 111m, 110m, 113m, 110m, 600m)
+                        ],
+                        HasOhlc: true,
+                        IsIntraday: true);
+                    firstIntradayRelease.TrySetResult(staleSnap);
+                    WaitWithDispatcher(slowTask1, 3000);
+                    Assert.NotEqual(111m, chart.LastClosePrice);
+
+                    // Resolve fresh request #2 with expected price 349.75m
+                    var freshSnap = new MarketAssetSnapshot(
+                        new MarketPriceQuote("THYAO", "TRY", 349.75m, "Yahoo", DateTime.UtcNow, 335m, 4.4m, "Canlı", "Türk Hava Yolları"),
+                        [
+                            new MarketPricePoint(DateTime.Today.AddHours(10), 340m, 339m, 345m, 338m, 120_000m),
+                            new MarketPricePoint(DateTime.Today.AddHours(11), 349.75m, 344m, 350m, 343m, 180_000m)
+                        ],
+                        HasOhlc: true,
+                        IsIntraday: true);
+                    secondIntradayRelease.TrySetResult(freshSnap);
+                    Assert.True(WaitWithDispatcher(task2, 3000));
+                    PumpDispatcher();
+
+                    Assert.Equal("1G", chart.ActiveRangeKey);
+                    Assert.Equal(349.75m, chart.LastClosePrice);
+                    Assert.False(chart.IsLoading);
+
+                    // Returning 1A -> 1G must serve straight from 90s memory cache with 0 extra provider calls
+                    var callsBeforeReturn = intradayCallCount;
+                    var back1A = invView.RequestTerminalTimeframeAsync("1A");
+                    Assert.True(back1A.IsCompleted);
+                    Assert.Equal("1A", chart.ActiveRangeKey);
+                    Assert.Equal(335m, chart.LastClosePrice);
+
+                    var back1G = invView.RequestTerminalTimeframeAsync("1G");
+                    Assert.True(back1G.IsCompleted);
+                    Assert.Equal("1G", chart.ActiveRangeKey);
+                    Assert.Equal(349.75m, chart.LastClosePrice);
+                    Assert.Equal(callsBeforeReturn, intradayCallCount);
+                }
+                finally
+                {
+                    invView.DetachEvents();
+                }
+            });
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            try { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void MarketTerminal_LeftPanelPreview_IndicatorSync_WatchlistFilter_And1280Layout_WorkCorrectly()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "pft-terminal-sync", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var dbPath = Path.Combine(root, "transactions-preview.db");
+            UiPreviewDatabaseBuilder.Create(dbPath, root, includeInvestments: false);
+            var db = FinanceDatabase.ForTest(dbPath, root);
+            var wsCtx = new WorkspaceContext();
+            wsCtx.Select(new WorkspaceRecord(1, "Test", WorkspaceType.Personal, DateTime.UtcNow));
+
+            var provider = new ControllableMarketDataProvider();
+            var ltcPts = Enumerable.Range(0, 60)
+                .Select(i => new MarketPricePoint(DateTime.Today.AddDays(-59 + i), 90m + i * 0.35m, 89m + i * 0.35m, 92m + i * 0.35m, 88m + i * 0.35m, 85_000m + i * 500m))
+                .ToList();
+            ltcPts[^1] = new MarketPricePoint(DateTime.Today, 111m, 110m, 114m, 109.5m, 145_000m);
+            ltcPts[^1] = ltcPts[^1] with { ClosePrice = 112.50m };
+            provider.OnLookup = (symbol, type, currency, ct) =>
+            {
+                if (symbol.Equals("LTC", StringComparison.OrdinalIgnoreCase))
+                {
+                    return Task.FromResult<MarketAssetSnapshot?>(new MarketAssetSnapshot(
+                        new MarketPriceQuote("LTC", "USD", 112.50m, "Binance", DateTime.UtcNow, 108m, 4.17m, "Canlı", "Litecoin"),
+                        ltcPts,
+                        HasOhlc: true,
+                        IsIntraday: false));
+                }
+                return Task.FromResult<MarketAssetSnapshot?>(null);
+            };
+
+            var services = FinanceServiceContainer.CreateForDatabase(db, wsCtx, provider);
+
+            // Seed 60-bar daily OHLCV history for THYAO and GAU so MA20/MA50/EMA20 are populated
+            var thyaoPts = Enumerable.Range(0, 60)
+                .Select(i => new MarketPricePoint(DateTime.Today.AddDays(-59 + i), 280m + i * 0.6m, 278m + i * 0.6m, 282m + i * 0.6m, 277m + i * 0.6m, 1_500_000m))
+                .ToList();
+            var gauPts = Enumerable.Range(0, 60)
+                .Select(i => new MarketPricePoint(DateTime.Today.AddDays(-59 + i), 2950m + i * 3m, 2940m + i * 3m, 2965m + i * 3m, 2935m + i * 3m, 0m))
+                .ToList();
+
+            services.CreateMarketPriceHistoryStore().UpsertSnapshotBatch(
+            [
+                (InvestmentAssetType.Stock, new MarketAssetSnapshot(
+                    new MarketPriceQuote("THYAO", "TRY", thyaoPts[^1].ClosePrice, "Yahoo", DateTime.UtcNow, 312m, 1.1m, "15 dk gecikmeli", "Türk Hava Yolları"),
+                    thyaoPts,
+                    HasOhlc: true)),
+                (InvestmentAssetType.GoldCommodity, new MarketAssetSnapshot(
+                    new MarketPriceQuote("GAU", "TRY", gauPts[^1].ClosePrice, "TCMB+Yahoo", DateTime.UtcNow, 3110m, 0.55m, "15 dk gecikmeli", "Gram Altın"),
+                    gauPts,
+                    HasOhlc: true))
+            ]);
+
+            wpf.Invoke(() =>
+            {
+                var invView = new InvestmentsView(services);
+                var host = new Window
+                {
+                    WindowStartupLocation = WindowStartupLocation.Manual,
+                    Left = 0,
+                    Top = 0,
+                    Width = 1280,
+                    Height = 720,
+                    Content = invView
+                };
+                try
+                {
+                    host.Show();
+                    host.UpdateLayout();
+
+                    // 1. Verify "+ Yeni Varlık" does not clip at 1280px width
+                    var newHoldingBtn = Assert.IsType<Button>(invView.FindName("NewHoldingButton"));
+                    var btnRight = newHoldingBtn.TransformToAncestor(host).Transform(new Point(newHoldingBtn.ActualWidth, 0)).X;
+                    Assert.True(btnRight <= 1280d, $"NewHoldingButton clipped at 1280px: right={btnRight}");
+
+                    var chart = Assert.IsType<ProMarketChartControl>(invView.FindName("TerminalProChart"));
+                    var symbolText = Assert.IsType<TextBlock>(invView.FindName("TerminalSymbolText"));
+                    var nameText = Assert.IsType<TextBlock>(invView.FindName("TerminalNameText"));
+                    var priceText = Assert.IsType<TextBlock>(invView.FindName("TerminalPriceText"));
+                    var watchlistBox = Assert.IsType<ListBox>(invView.FindName("WatchlistBox"));
+                    var vm = Assert.IsType<InvestmentsViewModel>(invView.DataContext);
+
+                    // 2. Open terminal on THYAO
+                    invView.SwitchToTerminalTab("THYAO");
+                    PumpDispatcher();
+                    Assert.Equal("THYAO", symbolText.Text);
+                    Assert.Equal("TRY", chart.CurrencyCode);
+                    Assert.Equal(60, chart.Ma20PointsCount);
+                    Assert.Equal(60, chart.Ma50PointsCount);
+                    Assert.Equal(60, chart.Ema20PointsCount);
+                    Assert.DoesNotContain(vm.WatchlistItems, w => w.Symbol.Equals("LTC", StringComparison.OrdinalIgnoreCase));
+
+                    // 3. Switch left panel AssetType -> Crypto and Symbol -> LTC WITHOUT clicking "+ Ekle"
+                    invView.SelectWatchCatalogForTest(InvestmentAssetType.Crypto, "LTC");
+                    var previewTask = invView.PreviewWatchCatalogSelectionAsync();
+                    Assert.True(WaitWithDispatcher(previewTask, 3000));
+                    PumpDispatcher();
+
+                    Assert.Equal("LTC", symbolText.Text);
+                    Assert.Contains("Litecoin", nameText.Text, StringComparison.OrdinalIgnoreCase);
+                    Assert.Contains("112,50", priceText.Text);
+                    Assert.Contains("USD", priceText.Text);
+                    Assert.Equal("USD", chart.CurrencyCode);
+                    Assert.Equal(112.50m, chart.LastClosePrice);
+                    Assert.Equal(60, chart.Ma20PointsCount);
+                    Assert.Equal(60, chart.Ma50PointsCount);
+                    Assert.Equal(60, chart.Ema20PointsCount);
+                    // Must NOT prematurely persist LTC to WatchlistItems
+                    Assert.DoesNotContain(vm.WatchlistItems, w => w.Symbol.Equals("LTC", StringComparison.OrdinalIgnoreCase));
+
+                    // 4. Verify Crypto filter on İZLENENLER & restore All ("Tümü")
+                    Assert.True(watchlistBox.Items.Count > 0);
+                    foreach (var item in watchlistBox.Items)
+                    {
+                        var typeProp = item!.GetType().GetProperty("AssetType");
+                        Assert.Equal(InvestmentAssetType.Crypto, typeProp!.GetValue(item));
+                    }
+
+                    invView.SetWatchlistTypeFilter(null);
+                    PumpDispatcher();
+                    Assert.Equal(vm.WatchlistItems.Count, watchlistBox.Items.Count);
+
+                    // 5. Switch from LTC preview to GAU in watchlist -> no stale LTC values remain
+                    object? gauRow = null;
+                    foreach (var item in watchlistBox.Items)
+                    {
+                        if (string.Equals(item!.GetType().GetProperty("Symbol")?.GetValue(item) as string, "GAU", StringComparison.OrdinalIgnoreCase))
+                        {
+                            gauRow = item;
+                            break;
+                        }
+                    }
+                    Assert.NotNull(gauRow);
+                    watchlistBox.SelectedItem = gauRow;
+                    PumpDispatcher();
+
+                    Assert.Equal("GAU", symbolText.Text);
+                    Assert.Equal("TRY", chart.CurrencyCode);
+                    Assert.Equal(gauPts[^1].ClosePrice, chart.LastClosePrice);
+                }
+                finally
+                {
+                    invView.DetachEvents();
+                    host.Close();
+                }
+            });
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            try { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void MarketTerminal_MarketBrowser_FullCatalogByCategory_ChartSync_AndFavoriteStarToggle()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "pft-market-browser", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var dbPath = Path.Combine(root, "transactions-preview.db");
+            UiPreviewDatabaseBuilder.Create(dbPath, root, includeInvestments: false);
+            var db = FinanceDatabase.ForTest(dbPath, root);
+            var wsCtx = new WorkspaceContext();
+            wsCtx.Select(new WorkspaceRecord(1, "Test", WorkspaceType.Personal, DateTime.UtcNow));
+
+            var provider = new ControllableMarketDataProvider();
+            var solPts = Enumerable.Range(0, 30)
+                .Select(i => new MarketPricePoint(DateTime.Today.AddDays(-29 + i), 185m + i, 184m + i, 188m + i, 183m + i, 500_000m))
+                .ToList();
+            solPts[^1] = solPts[^1] with { ClosePrice = 214.25m };
+            provider.OnLookup = (symbol, type, currency, ct) =>
+            {
+                if (symbol.Equals("SOL", StringComparison.OrdinalIgnoreCase))
+                {
+                    return Task.FromResult<MarketAssetSnapshot?>(new MarketAssetSnapshot(
+                        new MarketPriceQuote("SOL", "USD", 214.25m, "Binance", DateTime.UtcNow, 200m, 7.13m, "Canlı", "Solana"),
+                        solPts,
+                        HasOhlc: true,
+                        IsIntraday: false));
+                }
+                return Task.FromResult<MarketAssetSnapshot?>(null);
+            };
+
+            var services = FinanceServiceContainer.CreateForDatabase(db, wsCtx, provider);
+
+            wpf.Invoke(() =>
+            {
+                var invView = new InvestmentsView(services);
+                var host = new Window
+                {
+                    WindowStartupLocation = WindowStartupLocation.Manual,
+                    Left = 0,
+                    Top = 0,
+                    Width = 1280,
+                    Height = 720,
+                    Content = invView
+                };
+                try
+                {
+                    host.Show();
+                    host.UpdateLayout();
+
+                    var newHoldingBtn = Assert.IsType<Button>(invView.FindName("NewHoldingButton"));
+                    var btnRight = newHoldingBtn.TransformToAncestor(host).Transform(new Point(newHoldingBtn.ActualWidth, 0)).X;
+                    Assert.True(btnRight <= 1280d, $"NewHoldingButton clipped at 1280px: right={btnRight}");
+
+                    var browserPanel = Assert.IsType<Grid>(invView.FindName("MarketBrowserPanel"));
+                    var watchlistPanel = Assert.IsType<ScrollViewer>(invView.FindName("MyWatchlistPanel"));
+                    var browserList = Assert.IsType<ListBox>(invView.FindName("MarketBrowserList"));
+                    var watchlistBox = Assert.IsType<ListBox>(invView.FindName("WatchlistBox"));
+                    var searchBox = Assert.IsType<TextBox>(invView.FindName("TerminalSearchBox"));
+                    var clearBtn = Assert.IsType<Button>(invView.FindName("ClearTerminalSearchButton"));
+                    var symbolText = Assert.IsType<TextBlock>(invView.FindName("TerminalSymbolText"));
+                    var chart = Assert.IsType<ProMarketChartControl>(invView.FindName("TerminalProChart"));
+                    var vm = Assert.IsType<InvestmentsViewModel>(invView.DataContext);
+
+                    invView.SwitchToTerminalTab("THYAO");
+                    PumpDispatcher();
+
+                    // 1. Default mode is "Piyasa" with virtualized full catalog
+                    Assert.Equal(Visibility.Visible, browserPanel.Visibility);
+                    Assert.Equal(Visibility.Collapsed, watchlistPanel.Visibility);
+                    Assert.True(VirtualizingPanel.GetIsVirtualizing(browserList));
+                    Assert.Equal(MarketSymbolCatalog.All.Count, browserList.Items.Count);
+                    Assert.True(browserList.Items.Count >= 190);
+
+                    // 2. Verify full catalog counts across all 7 categories
+                    invView.SetMarketCategoryFilter(MarketCatalogCategory.CurrencyAndPair);
+                    Assert.True(browserList.Items.Count >= 15, $"Expected Currency >= 15, got {browserList.Items.Count}");
+
+                    invView.SetMarketCategoryFilter(MarketCatalogCategory.GoldAndCommodity);
+                    Assert.True(browserList.Items.Count >= 12, $"Expected Gold >= 12, got {browserList.Items.Count}");
+
+                    invView.SetMarketCategoryFilter(MarketCatalogCategory.BistStock);
+                    Assert.True(browserList.Items.Count >= 45, $"Expected BIST >= 45, got {browserList.Items.Count}");
+
+                    invView.SetMarketCategoryFilter(MarketCatalogCategory.UsStockAndEtf);
+                    Assert.True(browserList.Items.Count >= 35, $"Expected US >= 35, got {browserList.Items.Count}");
+
+                    invView.SetMarketCategoryFilter(MarketCatalogCategory.TefasFund);
+                    Assert.True(browserList.Items.Count >= 30, $"Expected Fund >= 30, got {browserList.Items.Count}");
+
+                    invView.SetMarketCategoryFilter(MarketCatalogCategory.GlobalIndex);
+                    Assert.True(browserList.Items.Count >= 9, $"Expected Index >= 9, got {browserList.Items.Count}");
+
+                    invView.SetMarketCategoryFilter(MarketCatalogCategory.Crypto);
+                    Assert.True(browserList.Items.Count >= 40, $"Expected Crypto >= 40, got {browserList.Items.Count}");
+
+                    // 3. Clicking SOL row updates right chart without persisting to Watchlist
+                    Assert.DoesNotContain(vm.WatchlistItems, w => w.Symbol.Equals("SOL", StringComparison.OrdinalIgnoreCase));
+                    object? solRow = null;
+                    foreach (var item in browserList.Items)
+                    {
+                        if (string.Equals(item!.GetType().GetProperty("Symbol")?.GetValue(item) as string, "SOL", StringComparison.OrdinalIgnoreCase))
+                        {
+                            solRow = item;
+                            break;
+                        }
+                    }
+                    Assert.NotNull(solRow);
+                    browserList.SelectedItem = solRow;
+                    var sw = System.Diagnostics.Stopwatch.StartNew();
+                    while (chart.LastClosePrice != 214.25m && sw.ElapsedMilliseconds < 3000)
+                    {
+                        PumpDispatcher();
+                        Thread.Sleep(10);
+                    }
+                    Assert.Equal("SOL", symbolText.Text);
+                    Assert.Equal("USD", chart.CurrencyCode);
+                    Assert.Equal(214.25m, chart.LastClosePrice);
+                    Assert.DoesNotContain(vm.WatchlistItems, w => w.Symbol.Equals("SOL", StringComparison.OrdinalIgnoreCase));
+
+                    // 4. Star add/remove toggles "Takip Listem" cleanly
+                    var added = invView.ToggleWatchlistStarForSymbol("SOL", "Solana", InvestmentAssetType.Crypto, "USD");
+                    Assert.True(added);
+                    Assert.Contains(vm.WatchlistItems, w => w.Symbol.Equals("SOL", StringComparison.OrdinalIgnoreCase));
+
+                    invView.SwitchTerminalSidebarMode(showWatchlist: true);
+                    PumpDispatcher();
+                    Assert.Equal(Visibility.Collapsed, browserPanel.Visibility);
+                    Assert.Equal(Visibility.Visible, watchlistPanel.Visibility);
+                    Assert.Contains(watchlistBox.Items.Cast<object>(), item =>
+                        string.Equals(item.GetType().GetProperty("Symbol")?.GetValue(item) as string, "SOL", StringComparison.OrdinalIgnoreCase));
+
+                    var removed = invView.ToggleWatchlistStarForSymbol("SOL", "Solana", InvestmentAssetType.Crypto, "USD");
+                    Assert.False(removed);
+                    Assert.DoesNotContain(vm.WatchlistItems, w => w.Symbol.Equals("SOL", StringComparison.OrdinalIgnoreCase));
+
+                    // 5. Search filters unified list & clear "×" button restores selected category
+                    searchBox.Text = "EUR";
+                    PumpDispatcher();
+                    Assert.Equal(Visibility.Visible, clearBtn.Visibility);
+                    Assert.Equal(Visibility.Visible, browserPanel.Visibility);
+                    Assert.Contains(browserList.Items.Cast<object>(), item =>
+                        string.Equals(item.GetType().GetProperty("Symbol")?.GetValue(item) as string, "EUR", StringComparison.OrdinalIgnoreCase));
+
+                    clearBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, clearBtn));
+                    PumpDispatcher();
+                    Assert.Equal(string.Empty, searchBox.Text);
+                    Assert.Equal(Visibility.Collapsed, clearBtn.Visibility);
+                    Assert.Equal(Visibility.Visible, watchlistPanel.Visibility);
+                }
+                finally
+                {
+                    invView.DetachEvents();
+                    host.Close();
+                }
+            });
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            try { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void MarketTerminal_SymbolSwitch_ResetsStatsStrip_AndWatchlistUnstarPersistsEvenWhenEmpty()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "pft-stats-unstar", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var dbPath = Path.Combine(root, "transactions-preview.db");
+            UiPreviewDatabaseBuilder.Create(dbPath, root, includeInvestments: false);
+            var db = FinanceDatabase.ForTest(dbPath, root);
+            var wsCtx = new WorkspaceContext();
+            wsCtx.Select(new WorkspaceRecord(1, "Test", WorkspaceType.Personal, DateTime.UtcNow));
+
+            var provider = new ControllableMarketDataProvider();
+            provider.OnLookup = (_, _, _, _) => Task.FromResult<MarketAssetSnapshot?>(null);
+            var services = FinanceServiceContainer.CreateForDatabase(db, wsCtx, provider);
+
+            // Seed THYAO rich OHLCV history so 52W / Volume / PrevClose are populated
+            var thyaoPts = Enumerable.Range(0, 60)
+                .Select(i => new MarketPricePoint(DateTime.Today.AddDays(-59 + i), 280m + i, 275m + i, 290m + i, 270m + i, 23_930_000m))
+                .ToList();
+            services.CreateMarketPriceHistoryStore().UpsertSnapshotBatch(
+            [
+                (InvestmentAssetType.Stock, new MarketAssetSnapshot(
+                    new MarketPriceQuote("THYAO", "TRY", thyaoPts[^1].ClosePrice, "Yahoo", DateTime.UtcNow, 332.75m, 1.9m, "15 dk gecikmeli", "Türk Hava Yolları"),
+                    thyaoPts,
+                    HasOhlc: true))
+            ]);
+
+            wpf.Invoke(() =>
+            {
+                var invView = new InvestmentsView(services);
+                var host = new Window
+                {
+                    WindowStartupLocation = WindowStartupLocation.Manual,
+                    Left = 0,
+                    Top = 0,
+                    Width = 1280,
+                    Height = 720,
+                    Content = invView
+                };
+                try
+                {
+                    host.Show();
+                    host.UpdateLayout();
+
+                    var low52 = Assert.IsType<TextBlock>(invView.FindName("Terminal52WLowText"));
+                    var high52 = Assert.IsType<TextBlock>(invView.FindName("Terminal52WHighText"));
+                    var prog52 = Assert.IsType<ProgressBar>(invView.FindName("Terminal52WProgress"));
+                    var volText = Assert.IsType<TextBlock>(invView.FindName("TerminalStatVolumeText"));
+                    var prevCloseText = Assert.IsType<TextBlock>(invView.FindName("TerminalStatPrevCloseText"));
+                    var mcapText = Assert.IsType<TextBlock>(invView.FindName("TerminalStatMarketCapText"));
+                    var browserList = Assert.IsType<ListBox>(invView.FindName("MarketBrowserList"));
+                    var watchlistBox = Assert.IsType<ListBox>(invView.FindName("WatchlistBox"));
+                    var vm = Assert.IsType<InvestmentsViewModel>(invView.DataContext);
+
+                    // 1. Open THYAO -> stats strip must be populated
+                    invView.SwitchToTerminalTab("THYAO");
+                    PumpDispatcher();
+                    Assert.NotEqual("—", low52.Text);
+                    Assert.NotEqual("—", high52.Text);
+                    Assert.NotEqual("—", volText.Text);
+                    Assert.NotEqual("—", prevCloseText.Text);
+
+                    // 2. Switch to AFA (no cached/live data) -> stats strip MUST immediately clear to "—" and 0
+                    invView.SetMarketCategoryFilter(MarketCatalogCategory.TefasFund);
+                    PumpDispatcher();
+                    var afaRow = browserList.Items.Cast<object>()
+                        .First(i => string.Equals(i.GetType().GetProperty("Symbol")?.GetValue(i) as string, "AFA", StringComparison.OrdinalIgnoreCase));
+                    browserList.SelectedItem = afaRow;
+                    PumpDispatcher();
+                    Thread.Sleep(50);
+                    PumpDispatcher();
+
+                    Assert.Equal("—", low52.Text);
+                    Assert.Equal("—", high52.Text);
+                    Assert.Equal(0d, prog52.Value);
+                    Assert.Equal("—", volText.Text);
+                    Assert.Equal("—", prevCloseText.Text);
+                    Assert.Equal("—", mcapText.Text);
+
+                    // 3. Unstar items in "Takip Listem" via real Button.ClickEvent until empty -> MUST NOT resurrect on Refresh()
+                    invView.SetMarketCategoryFilter(null);
+                    invView.SwitchTerminalSidebarMode(showWatchlist: true);
+                    PumpDispatcher();
+                    host.UpdateLayout();
+
+                    var initialCount = vm.WatchlistItems.Count;
+                    Assert.True(initialCount > 0);
+
+                    while (vm.WatchlistItems.Count > 0)
+                    {
+                        PumpDispatcher();
+                        host.UpdateLayout();
+                        var container = watchlistBox.ItemContainerGenerator.ContainerFromIndex(0) as FrameworkElement;
+                        Assert.NotNull(container);
+                        var starBtn = FindVisualChild<Button>(container!);
+                        Assert.NotNull(starBtn);
+                        starBtn!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, starBtn));
+                    }
+
+                    Assert.Empty(vm.WatchlistItems);
+                    vm.Refresh();
+                    Assert.Empty(vm.WatchlistItems);
+                }
+                finally
+                {
+                    invView.DetachEvents();
+                    host.Close();
+                }
+            });
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            try { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); } catch { }
+        }
+    }
+
+    private static T? FindVisualChild<T>(DependencyObject parent) where T : DependencyObject
+    {
+        var count = System.Windows.Media.VisualTreeHelper.GetChildrenCount(parent);
+        for (var i = 0; i < count; i++)
+        {
+            var child = System.Windows.Media.VisualTreeHelper.GetChild(parent, i);
+            if (child is T match)
+                return match;
+            var nested = FindVisualChild<T>(child);
+            if (nested is not null)
+                return nested;
+        }
+        return null;
+    }
+
+    private static void PumpDispatcher()
+    {
+        Application.Current.Dispatcher.Invoke(
+            System.Windows.Threading.DispatcherPriority.Background,
+            new Action(() => { }));
+    }
+
+    private static bool WaitWithDispatcher(Task task, int timeoutMs)
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        while (!task.IsCompleted && sw.ElapsedMilliseconds < timeoutMs)
+        {
+            PumpDispatcher();
+            Thread.Sleep(10);
+        }
+        PumpDispatcher();
+        return task.IsCompleted;
+    }
+
+    private sealed class ControllableMarketDataProvider : IMarketDataProvider
+    {
+        public Func<string, InvestmentAssetType, string, CancellationToken, Task<MarketAssetSnapshot?>>? OnIntraday { get; set; }
+        public Func<string, InvestmentAssetType, string, CancellationToken, Task<MarketAssetSnapshot?>>? OnLookup { get; set; }
+
+        public Task<IReadOnlyList<ExchangeRateQuote>> FetchExchangeRatesAsync(
+            IReadOnlyCollection<string> currencies,
+            string targetCurrency = "TRY",
+            CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<ExchangeRateQuote>>([]);
+
+        public Task<MarketPriceQuote?> FetchAssetPriceAsync(
+            InvestmentHolding holding,
+            IReadOnlyList<ExchangeRateQuote> knownRates,
+            CancellationToken cancellationToken = default)
+            => Task.FromResult<MarketPriceQuote?>(null);
+
+        public Task<MarketAssetSnapshot?> LookupSymbolAsync(
+            string symbol,
+            InvestmentAssetType assetType,
+            string currencyCode,
+            IReadOnlyList<ExchangeRateQuote> knownRates,
+            CancellationToken cancellationToken = default)
+            => OnLookup is not null
+                ? OnLookup(symbol, assetType, currencyCode, cancellationToken)
+                : Task.FromResult<MarketAssetSnapshot?>(null);
+
+        public Task<MarketAssetSnapshot?> FetchIntradaySnapshotAsync(
+            string symbol,
+            InvestmentAssetType assetType,
+            string currencyCode,
+            IReadOnlyList<ExchangeRateQuote> knownRates,
+            CancellationToken cancellationToken = default)
+            => OnIntraday is not null
+                ? OnIntraday(symbol, assetType, currencyCode, cancellationToken)
+                : Task.FromResult<MarketAssetSnapshot?>(null);
     }
 }

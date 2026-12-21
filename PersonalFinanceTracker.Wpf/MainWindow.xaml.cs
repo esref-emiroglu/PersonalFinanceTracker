@@ -43,6 +43,9 @@ public partial class MainWindow : Window
     private bool _isExplicitExit;
     private bool _loadingWorkspacePicker;
     private bool _sidebarCollapsed;
+    private string? _lastAnimatedPage;
+    private long _tabEntranceSeq;
+    private UIElement? _lastEntranceRoot;
     private List<(string Name, decimal Value)> _lastCategoryData = [];
 
     private const int WM_GETMINMAXINFO = 0x0024;
@@ -159,10 +162,17 @@ public partial class MainWindow : Window
                 _ = RunDailySilentBackupCheckAsync(_lifetimeCts.Token);
             }
             LoadDashboard();
+            _lastAnimatedPage ??= _pageHistory.Current;
+            StartBreathingAurora();
+            MoveActiveNavPill(_pageHistory.Current, animate: false);
         };
+        Activated += (_, _) => StartBreathingAurora();
+        Deactivated += (_, _) => StopBreathingAurora();
         Closing += MainWindow_Closing;
         Closed += (_, _) =>
         {
+            StopBreathingAurora();
+            MotionHelper.StopActiveAnimations();
             _lifetimeCts.Cancel();
             _lifetimeCts.Dispose();
             _idleLockTimer.Stop();
@@ -336,19 +346,58 @@ public partial class MainWindow : Window
         ForwardButton.IsEnabled = _pageHistory.CanGoForward;
     }
 
+    private readonly Dictionary<string, long> _tabDataVersions = new(StringComparer.OrdinalIgnoreCase);
+    internal int TabRefreshCount { get; private set; }
+
     private void RefreshWorkspaceData()
     {
-        LoadDashboard();
-        if (TransactionsPage.Content is TransactionsView transactions) transactions.Refresh();
-        if (AccountsPage.Content is AccountsView accounts) accounts.Refresh();
-        if (LoansPage.Content is LoansAndDebtsView loans) loans.Refresh();
-        if (InvestmentsPage.Content is InvestmentsView investments) investments.Refresh();
-        if (BudgetsPage.Content is BudgetsView budgets) budgets.Refresh();
-        if (SavingsGoalsPage.Content is SavingsGoalsView goals) goals.Refresh();
-        if (ReportsPage.Content is ReportsView reports) reports.Refresh();
-        if (RecurringPlansPage.Content is RecurringPlansView recurring) recurring.Refresh();
-        if (PaymentCalendarPage.Content is PaymentCalendarView calendar) calendar.Refresh();
-        if (SettingsPage.Content is SettingsView settings) settings.Refresh();
+        _services.DataVersion.MarkDirty("workspace-refresh");
+        _tabDataVersions.Clear();
+        var currentPage = _pageHistory.Current;
+        RefreshPageContent(currentPage);
+        RefreshAlertCenter();
+    }
+
+    private void RefreshPageContent(string page)
+    {
+        switch (page)
+        {
+            case "transactions":
+                if (TransactionsPage.Content is TransactionsView transactions) { transactions.Refresh(); TabRefreshCount++; _tabDataVersions[page] = _services.DataVersion.CurrentVersion; }
+                break;
+            case "accounts":
+                if (AccountsPage.Content is AccountsView accounts) { accounts.Refresh(); TabRefreshCount++; _tabDataVersions[page] = _services.DataVersion.CurrentVersion; }
+                break;
+            case "loans":
+                if (LoansPage.Content is LoansAndDebtsView loans) { loans.Refresh(); TabRefreshCount++; _tabDataVersions[page] = _services.DataVersion.CurrentVersion; }
+                break;
+            case "investments":
+                if (InvestmentsPage.Content is InvestmentsView investments) { investments.Refresh(); TabRefreshCount++; _tabDataVersions[page] = _services.DataVersion.CurrentVersion; }
+                break;
+            case "budgets":
+                if (BudgetsPage.Content is BudgetsView budgets) { budgets.Refresh(); TabRefreshCount++; _tabDataVersions[page] = _services.DataVersion.CurrentVersion; }
+                break;
+            case "savings-goals":
+                if (SavingsGoalsPage.Content is SavingsGoalsView goals) { goals.Refresh(); TabRefreshCount++; _tabDataVersions[page] = _services.DataVersion.CurrentVersion; }
+                break;
+            case "reports":
+                if (ReportsPage.Content is ReportsView reports) { reports.Refresh(); TabRefreshCount++; _tabDataVersions[page] = _services.DataVersion.CurrentVersion; }
+                break;
+            case "recurring":
+                if (RecurringPlansPage.Content is RecurringPlansView recurring) { recurring.Refresh(); TabRefreshCount++; _tabDataVersions[page] = _services.DataVersion.CurrentVersion; }
+                break;
+            case "calendar":
+                if (PaymentCalendarPage.Content is PaymentCalendarView calendar) { calendar.Refresh(); TabRefreshCount++; _tabDataVersions[page] = _services.DataVersion.CurrentVersion; }
+                break;
+            case "settings":
+                if (SettingsPage.Content is SettingsView settings) { settings.Refresh(); TabRefreshCount++; _tabDataVersions[page] = _services.DataVersion.CurrentVersion; }
+                break;
+            default:
+                LoadDashboard();
+                TabRefreshCount++;
+                _tabDataVersions["overview"] = _services.DataVersion.CurrentVersion;
+                break;
+        }
     }
 
     private void WorkspaceActions_Click(object sender, RoutedEventArgs e)
@@ -374,7 +423,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"Çalışma alanı oluşturulamadı.\n\n{ex.Message}", "Çalışma Alanı", MessageBoxButton.OK, MessageBoxImage.Error);
+            ThemedMessageDialog.Show(this, $"Çalışma alanı oluşturulamadı.\n\n{ex.Message}", "Çalışma Alanı", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -398,7 +447,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"Çalışma alanı adı güncellenemedi.\n\n{ex.Message}", "Çalışma Alanı", MessageBoxButton.OK, MessageBoxImage.Error);
+            ThemedMessageDialog.Show(this, $"Çalışma alanı adı güncellenemedi.\n\n{ex.Message}", "Çalışma Alanı", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -430,12 +479,21 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (mods == (System.Windows.Input.ModifierKeys.Control | System.Windows.Input.ModifierKeys.Shift)
-            && e.Key == System.Windows.Input.Key.P)
+        if (mods == (System.Windows.Input.ModifierKeys.Control | System.Windows.Input.ModifierKeys.Shift))
         {
-            e.Handled = true;
-            _services.AppSecurityService.TogglePrivacyMode();
-            return;
+            if (e.Key == System.Windows.Input.Key.P)
+            {
+                e.Handled = true;
+                _services.AppSecurityService.TogglePrivacyMode();
+                return;
+            }
+
+            if (e.Key == System.Windows.Input.Key.T)
+            {
+                e.Handled = true;
+                NavigateTo("calendar");
+                return;
+            }
         }
 
         if (mods != System.Windows.Input.ModifierKeys.Control)
@@ -473,22 +531,22 @@ public partial class MainWindow : Window
                 e.Handled = true; NavigateTo("accounts"); break;
             case System.Windows.Input.Key.D4:
             case System.Windows.Input.Key.NumPad4:
-                e.Handled = true; NavigateTo("investments"); break;
+                e.Handled = true; NavigateTo("loans"); break;
             case System.Windows.Input.Key.D5:
             case System.Windows.Input.Key.NumPad5:
-                e.Handled = true; NavigateTo("budgets"); break;
+                e.Handled = true; NavigateTo("investments"); break;
             case System.Windows.Input.Key.D6:
             case System.Windows.Input.Key.NumPad6:
-                e.Handled = true; NavigateTo("savings-goals"); break;
+                e.Handled = true; NavigateTo("budgets"); break;
             case System.Windows.Input.Key.D7:
             case System.Windows.Input.Key.NumPad7:
-                e.Handled = true; NavigateTo("recurring"); break;
+                e.Handled = true; NavigateTo("savings-goals"); break;
             case System.Windows.Input.Key.D8:
             case System.Windows.Input.Key.NumPad8:
-                e.Handled = true; NavigateTo("calendar"); break;
+                e.Handled = true; NavigateTo("reports"); break;
             case System.Windows.Input.Key.D9:
             case System.Windows.Input.Key.NumPad9:
-                e.Handled = true; NavigateTo("reports"); break;
+                e.Handled = true; NavigateTo("recurring"); break;
             case System.Windows.Input.Key.D0:
             case System.Windows.Input.Key.NumPad0:
                 e.Handled = true; NavigateTo("settings"); break;
@@ -500,8 +558,23 @@ public partial class MainWindow : Window
     private void OpenShortcutsGuide()
     {
         var dialog = new KeyboardShortcutsWindow { Owner = this };
-        dialog.ShowDialog();
+        ShowDialogWithBackdrop(dialog);
     }
+
+    private bool? ShowDialogWithBackdrop(Window dialog)
+    {
+        ModalBackdropOverlay.Visibility = Visibility.Visible;
+        try
+        {
+            return dialog.ShowDialog();
+        }
+        finally
+        {
+            ModalBackdropOverlay.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private void QuickNewTransaction_Click(object sender, RoutedEventArgs e) => QuickNewTransaction();
 
     private void QuickNewTransaction()
     {
@@ -514,11 +587,14 @@ public partial class MainWindow : Window
                 txVm.AllTransactions.Select(x => x.Category),
                 accounts: txVm.LoadEligibleAccounts(),
                 pdfParser: _services.PdfReceiptParserService,
-                customRules: customRules)
+                customRules: customRules,
+                historicalTransactions: txVm.AllTransactions,
+                categorySuggestionService: _services.SmartCategorySuggestionService,
+                languageCode: _services.LocalizationService.CurrentLanguageCode)
             {
                 Owner = this
             };
-            if (dialog.ShowDialog() != true || dialog.Result is null) return;
+            if (ShowDialogWithBackdrop(dialog) != true || dialog.Result is null) return;
             var createdId = txVm.AddTransaction(dialog.Result);
             if (dialog.EnteredTags.Count > 0)
                 txVm.SetTransactionTags(createdId, dialog.EnteredTags);
@@ -531,7 +607,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"Hızlı işlem kaydedilemedi.\n\n{ex.Message}", "Hızlı İşlem (Ctrl+N)", MessageBoxButton.OK, MessageBoxImage.Error);
+            ThemedMessageDialog.Show(this, $"Hızlı işlem kaydedilemedi.\n\n{ex.Message}", "Hızlı İşlem (Ctrl+N)", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -547,7 +623,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"Yedek alınamadı.\n\n{ex.Message}", "Hızlı Yedekleme (Ctrl+B)", MessageBoxButton.OK, MessageBoxImage.Error);
+            ThemedMessageDialog.Show(this, $"Yedek alınamadı.\n\n{ex.Message}", "Hızlı Yedekleme (Ctrl+B)", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -682,7 +758,7 @@ public partial class MainWindow : Window
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, $"Yedek alınamadı.\n\n{ex.Message}", "Yedekleme", MessageBoxButton.OK, MessageBoxImage.Error);
+                ThemedMessageDialog.Show(this, $"Yedek alınamadı.\n\n{ex.Message}", "Yedekleme", MessageBoxButton.OK, MessageBoxImage.Error);
             }
             return;
         }
@@ -850,9 +926,12 @@ public partial class MainWindow : Window
         PaymentCalendarPage.Content = null;
         SettingsPage.Content = null;
 
+        _tabDataVersions.Clear();
+        _services.DataVersion.MarkDirty("database-restored");
         LoadWorkspacePicker(_workspaceContext.WorkspaceId);
         SyncSecurityUi();
         LoadDashboard();
+        _tabDataVersions["overview"] = _services.DataVersion.CurrentVersion;
     }
 
     private void Back_Click(object sender, RoutedEventArgs e)
@@ -887,16 +966,34 @@ public partial class MainWindow : Window
 
         try
         {
+            var dataVersion = _services.DataVersion.CurrentVersion;
+            var isStale = !_tabDataVersions.TryGetValue(page, out var loadedVersion) || loadedVersion != dataVersion;
+
             switch (page)
             {
+                case "overview":
+                    if (isStale)
+                    {
+                        LoadDashboard();
+                        TabRefreshCount++;
+                        _tabDataVersions[page] = _services.DataVersion.CurrentVersion;
+                    }
+                    break;
                 case "transactions":
                     if (TransactionsPage.Content is not TransactionsView transactions)
                     {
                         transactions = new TransactionsView(_services);
                         transactions.RecordsChanged += RefreshWorkspaceData;
                         TransactionsPage.Content = transactions;
+                        TabRefreshCount++;
+                        _tabDataVersions[page] = _services.DataVersion.CurrentVersion;
                     }
-                    else transactions.Refresh();
+                    else if (isStale)
+                    {
+                        transactions.Refresh();
+                        TabRefreshCount++;
+                        _tabDataVersions[page] = _services.DataVersion.CurrentVersion;
+                    }
                     break;
                 case "accounts":
                     if (AccountsPage.Content is not AccountsView accounts)
@@ -904,8 +1001,15 @@ public partial class MainWindow : Window
                         accounts = new AccountsView(_services);
                         accounts.RecordsChanged += RefreshWorkspaceData;
                         AccountsPage.Content = accounts;
+                        TabRefreshCount++;
+                        _tabDataVersions[page] = _services.DataVersion.CurrentVersion;
                     }
-                    else accounts.Refresh();
+                    else if (isStale)
+                    {
+                        accounts.Refresh();
+                        TabRefreshCount++;
+                        _tabDataVersions[page] = _services.DataVersion.CurrentVersion;
+                    }
                     break;
                 case "loans":
                     if (LoansPage.Content is not LoansAndDebtsView loans)
@@ -913,8 +1017,15 @@ public partial class MainWindow : Window
                         loans = new LoansAndDebtsView(_services);
                         loans.RecordsChanged += RefreshWorkspaceData;
                         LoansPage.Content = loans;
+                        TabRefreshCount++;
+                        _tabDataVersions[page] = _services.DataVersion.CurrentVersion;
                     }
-                    else loans.Refresh();
+                    else if (isStale)
+                    {
+                        loans.Refresh();
+                        TabRefreshCount++;
+                        _tabDataVersions[page] = _services.DataVersion.CurrentVersion;
+                    }
                     break;
                 case "investments":
                     if (InvestmentsPage.Content is not InvestmentsView investments)
@@ -922,8 +1033,15 @@ public partial class MainWindow : Window
                         investments = new InvestmentsView(_services);
                         investments.RecordsChanged += RefreshWorkspaceData;
                         InvestmentsPage.Content = investments;
+                        TabRefreshCount++;
+                        _tabDataVersions[page] = _services.DataVersion.CurrentVersion;
                     }
-                    else investments.Refresh();
+                    else if (isStale)
+                    {
+                        investments.Refresh();
+                        TabRefreshCount++;
+                        _tabDataVersions[page] = _services.DataVersion.CurrentVersion;
+                    }
                     break;
                 case "budgets":
                     if (BudgetsPage.Content is not BudgetsView budgets)
@@ -931,8 +1049,15 @@ public partial class MainWindow : Window
                         budgets = new BudgetsView(_services);
                         budgets.RecordsChanged += RefreshWorkspaceData;
                         BudgetsPage.Content = budgets;
+                        TabRefreshCount++;
+                        _tabDataVersions[page] = _services.DataVersion.CurrentVersion;
                     }
-                    else budgets.Refresh();
+                    else if (isStale)
+                    {
+                        budgets.Refresh();
+                        TabRefreshCount++;
+                        _tabDataVersions[page] = _services.DataVersion.CurrentVersion;
+                    }
                     break;
                 case "savings-goals":
                     if (SavingsGoalsPage.Content is not SavingsGoalsView goals)
@@ -940,8 +1065,15 @@ public partial class MainWindow : Window
                         goals = new SavingsGoalsView(_services);
                         goals.RecordsChanged += RefreshWorkspaceData;
                         SavingsGoalsPage.Content = goals;
+                        TabRefreshCount++;
+                        _tabDataVersions[page] = _services.DataVersion.CurrentVersion;
                     }
-                    else goals.Refresh();
+                    else if (isStale)
+                    {
+                        goals.Refresh();
+                        TabRefreshCount++;
+                        _tabDataVersions[page] = _services.DataVersion.CurrentVersion;
+                    }
                     break;
                 case "reports":
                     if (ReportsPage.Content is not ReportsView reports)
@@ -949,8 +1081,15 @@ public partial class MainWindow : Window
                         reports = new ReportsView(_services);
                         reports.RecordsChanged += RefreshWorkspaceData;
                         ReportsPage.Content = reports;
+                        TabRefreshCount++;
+                        _tabDataVersions[page] = _services.DataVersion.CurrentVersion;
                     }
-                    else reports.Refresh();
+                    else if (isStale)
+                    {
+                        reports.Refresh();
+                        TabRefreshCount++;
+                        _tabDataVersions[page] = _services.DataVersion.CurrentVersion;
+                    }
                     break;
                 case "recurring":
                     if (RecurringPlansPage.Content is not RecurringPlansView recurring)
@@ -958,8 +1097,15 @@ public partial class MainWindow : Window
                         recurring = new RecurringPlansView(_services);
                         recurring.RecordsChanged += RefreshWorkspaceData;
                         RecurringPlansPage.Content = recurring;
+                        TabRefreshCount++;
+                        _tabDataVersions[page] = _services.DataVersion.CurrentVersion;
                     }
-                    else recurring.Refresh();
+                    else if (isStale)
+                    {
+                        recurring.Refresh();
+                        TabRefreshCount++;
+                        _tabDataVersions[page] = _services.DataVersion.CurrentVersion;
+                    }
                     break;
                 case "calendar":
                     if (PaymentCalendarPage.Content is not PaymentCalendarView calendar)
@@ -967,8 +1113,15 @@ public partial class MainWindow : Window
                         calendar = new PaymentCalendarView(_services);
                         calendar.RecordsChanged += RefreshWorkspaceData;
                         PaymentCalendarPage.Content = calendar;
+                        TabRefreshCount++;
+                        _tabDataVersions[page] = _services.DataVersion.CurrentVersion;
                     }
-                    else calendar.Refresh();
+                    else if (isStale)
+                    {
+                        calendar.Refresh();
+                        TabRefreshCount++;
+                        _tabDataVersions[page] = _services.DataVersion.CurrentVersion;
+                    }
                     break;
                 case "settings":
                     if (SettingsPage.Content is not SettingsView settings)
@@ -979,16 +1132,146 @@ public partial class MainWindow : Window
                         settings.SecuritySettingsChanged += SyncSecurityUi;
                         settings.DemoWorkspaceChanged += HandleDemoWorkspaceChanged;
                         SettingsPage.Content = settings;
+                        TabRefreshCount++;
+                        _tabDataVersions[page] = _services.DataVersion.CurrentVersion;
                     }
-                    else settings.Refresh();
+                    else if (isStale)
+                    {
+                        settings.Refresh();
+                        TabRefreshCount++;
+                        _tabDataVersions[page] = _services.DataVersion.CurrentVersion;
+                    }
                     break;
             }
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"{PageLabel(page)} ekranı açılamadı.\n\nAyrıntı: {ex.Message}", PageLabel(page), MessageBoxButton.OK, MessageBoxImage.Error);
+            ThemedMessageDialog.Show(this, $"{PageLabel(page)} ekranı açılamadı.\n\nAyrıntı: {ex.Message}", PageLabel(page), MessageBoxButton.OK, MessageBoxImage.Error);
             _pageHistory.Reset("overview");
             ShowPage("overview");
+            return;
+        }
+
+        AnimateContentHostTransition(page, pageControl);
+    }
+
+    private void AnimateContentHostTransition(string page, UIElement pageControl)
+    {
+        if (ContentHost is null || ContentHostTransform is null)
+            return;
+
+        if (string.Equals(_lastAnimatedPage, page, StringComparison.Ordinal))
+            return;
+
+        var isFirstPage = _lastAnimatedPage is null;
+        _lastAnimatedPage = page;
+        var seq = ++_tabEntranceSeq;
+
+        MotionHelper.StopActiveAnimations(_lastEntranceRoot);
+
+        ContentHost.BeginAnimation(OpacityProperty, null);
+        ContentHostTransform.BeginAnimation(TranslateTransform.YProperty, null);
+        ContentHost.Opacity = 1d;
+        ContentHostTransform.Y = 0d;
+
+        var activeView = pageControl is ContentControl { Content: UIElement inner } ? inner : pageControl;
+        _lastEntranceRoot = activeView;
+
+        // Keep unshown startup frame at crisp settled opacity/offset
+        if (isFirstPage || !IsLoaded)
+            return;
+
+        if (MotionHelper.ShouldSkipAnimations)
+        {
+            MotionHelper.PlayTabEntrance(activeView, _services.AppSecurityService.IsPrivacyModeEnabled, page);
+            return;
+        }
+
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() =>
+        {
+            if (seq != _tabEntranceSeq)
+                return;
+            var currentTarget = pageControl is ContentControl { Content: UIElement content } ? content : pageControl;
+            _lastEntranceRoot = currentTarget;
+            MotionHelper.PlayTabEntrance(currentTarget, _services.AppSecurityService.IsPrivacyModeEnabled, page);
+        }));
+    }
+
+    private void StartBreathingAurora()
+    {
+        if (AuroraBackdrop is not null)
+            AuroraBackdrop.Visibility = ThemeManager.IsLightActive ? Visibility.Collapsed : Visibility.Visible;
+
+        if (MotionHelper.ShouldSkipAnimations || ThemeManager.IsLightActive || !IsLoaded || WindowState == WindowState.Minimized)
+        {
+            StopBreathingAurora();
+            return;
+        }
+
+        if (AuroraLayer1 is null || AuroraLayer2 is null || AuroraLayer3 is null || AuroraLayer4 is null)
+            return;
+
+        AnimateAuroraLayer(AuroraLayer1, AuroraTransform1, 0.36, 0.56, -18, 22, -10, 14, 11.5);
+        AnimateAuroraLayer(AuroraLayer2, AuroraTransform2, 0.34, 0.52, 16, -20, 8, -12, 13.0);
+        AnimateAuroraLayer(AuroraLayer3, AuroraTransform3, 0.26, 0.42, -14, 18, 12, -10, 14.0);
+        AnimateAuroraLayer(AuroraLayer4, AuroraTransform4, 0.22, 0.38, 14, -16, -10, 12, 15.0);
+    }
+
+    private static void AnimateAuroraLayer(
+        UIElement layer,
+        TranslateTransform transform,
+        double fromOpacity,
+        double toOpacity,
+        double fromX,
+        double toX,
+        double fromY,
+        double toY,
+        double seconds)
+    {
+        var ease = new System.Windows.Media.Animation.SineEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseInOut };
+        var duration = TimeSpan.FromSeconds(seconds);
+
+        layer.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(fromOpacity, toOpacity, duration)
+        {
+            AutoReverse = true,
+            RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever,
+            EasingFunction = ease
+        });
+        transform.BeginAnimation(TranslateTransform.XProperty, new System.Windows.Media.Animation.DoubleAnimation(fromX, toX, duration)
+        {
+            AutoReverse = true,
+            RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever,
+            EasingFunction = ease
+        });
+        transform.BeginAnimation(TranslateTransform.YProperty, new System.Windows.Media.Animation.DoubleAnimation(fromY, toY, duration)
+        {
+            AutoReverse = true,
+            RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever,
+            EasingFunction = ease
+        });
+    }
+
+    private void StopBreathingAurora()
+    {
+        if (AuroraLayer1 is null || AuroraLayer2 is null || AuroraLayer3 is null || AuroraLayer4 is null)
+            return;
+
+        AuroraLayer1.BeginAnimation(OpacityProperty, null);
+        AuroraLayer1.Opacity = 0.48;
+        AuroraLayer2.BeginAnimation(OpacityProperty, null);
+        AuroraLayer2.Opacity = 0.44;
+        AuroraLayer3.BeginAnimation(OpacityProperty, null);
+        AuroraLayer3.Opacity = 0.34;
+        AuroraLayer4.BeginAnimation(OpacityProperty, null);
+        AuroraLayer4.Opacity = 0.30;
+
+        foreach (var tr in new[] { AuroraTransform1, AuroraTransform2, AuroraTransform3, AuroraTransform4 })
+        {
+            if (tr is null) continue;
+            tr.BeginAnimation(TranslateTransform.XProperty, null);
+            tr.BeginAnimation(TranslateTransform.YProperty, null);
+            tr.X = 0d;
+            tr.Y = 0d;
         }
     }
 
@@ -1005,10 +1288,69 @@ public partial class MainWindow : Window
         Set(RecurringPlansNavButton, page == "recurring");
         Set(PaymentCalendarNavButton, page == "calendar");
         Set(SettingsNavButton, page == "settings");
+        MoveActiveNavPill(page, animate: IsLoaded && !MotionHelper.ShouldSkipAnimations);
 
         static void Set(Button button, bool selected)
         {
             button.Tag = selected ? "Active" : null;
+        }
+    }
+
+    private Button ResolveNavButton(string page) => page switch
+    {
+        "transactions" => TransactionsNavButton,
+        "accounts" => AccountsNavButton,
+        "loans" => LoansNavButton,
+        "investments" => InvestmentsNavButton,
+        "budgets" => BudgetsNavButton,
+        "savings-goals" => SavingsGoalsNavButton,
+        "reports" => ReportsNavButton,
+        "recurring" => RecurringPlansNavButton,
+        "calendar" => PaymentCalendarNavButton,
+        "settings" => SettingsNavButton,
+        _ => OverviewNavButton
+    };
+
+    private void MoveActiveNavPill(string page, bool animate)
+    {
+        if (ActiveNavPill is null || ActiveNavPillTransform is null || SidebarNavHost is null)
+            return;
+
+        var targetBtn = ResolveNavButton(page);
+        if (targetBtn is null || targetBtn.Visibility != Visibility.Visible)
+            return;
+
+        try
+        {
+            if (targetBtn.ActualHeight <= 0 || SidebarNavHost.ActualHeight <= 0)
+            {
+                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() => MoveActiveNavPill(page, animate: false)));
+                return;
+            }
+
+            var topLeft = targetBtn.TranslatePoint(new Point(0, 0), SidebarNavHost);
+            ActiveNavPill.Height = targetBtn.ActualHeight;
+
+            if (!animate)
+            {
+                ActiveNavPillTransform.BeginAnimation(TranslateTransform.YProperty, null);
+                ActiveNavPillTransform.Y = topLeft.Y;
+                return;
+            }
+
+            var slide = new System.Windows.Media.Animation.DoubleAnimation(topLeft.Y, TimeSpan.FromMilliseconds(260))
+            {
+                EasingFunction = new System.Windows.Media.Animation.BackEase
+                {
+                    EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut,
+                    Amplitude = 0.20
+                }
+            };
+            ActiveNavPillTransform.BeginAnimation(TranslateTransform.YProperty, slide);
+        }
+        catch (InvalidOperationException)
+        {
+            // Layout not yet connected during early initialization
         }
     }
 
@@ -1023,6 +1365,10 @@ public partial class MainWindow : Window
                 ? "M7,9 H15 V17 H7 Z M10,9 V6 H18 V14 H15"
                 : "M5,5 H19 V19 H5 Z");
         }
+        if (WindowState == WindowState.Minimized)
+            StopBreathingAurora();
+        else
+            StartBreathingAurora();
         if (MaximizeRestoreButton is not null)
             MaximizeRestoreButton.ToolTip = maximized ? "Önceki Boyuta Döndür" : "Ekranı Kapla";
     }
@@ -1048,6 +1394,7 @@ public partial class MainWindow : Window
             (Brush)FindResource("Theme.Muted"));
         SidebarToggleButton.ToolTip = _sidebarCollapsed ? "Menüyü genişlet" : "Menüyü daralt";
         RefreshSidebarNavContent();
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() => MoveActiveNavPill(_pageHistory.Current, animate: false)));
     }
 
     private void RefreshSidebarNavContent()
@@ -1134,7 +1481,7 @@ public partial class MainWindow : Window
                 calendar.OpenOccurrence(reminder.Occurrence.PlanId, reminder.Occurrence.ScheduledDate);
         }
     }
-    private void Soon_Click(object sender, RoutedEventArgs e) => MessageBox.Show(this, "Bu bölüm sonraki aşamada hazırlanacak.", "Yakında", MessageBoxButton.OK, MessageBoxImage.Information);
+    private void Soon_Click(object sender, RoutedEventArgs e) => ThemedMessageDialog.Show(this, "Bu bölüm sonraki aşamada hazırlanacak.", "Yakında", MessageBoxButton.OK, MessageBoxImage.Information);
     private void LoadDashboard()
     {
         _dashboardViewModel.Refresh();
@@ -1149,6 +1496,26 @@ public partial class MainWindow : Window
         IncomeText.Text = Money(vm.TotalIncome);
         ExpenseText.Text = Money(vm.TotalExpense);
         MonthNetText.Text = Money(vm.CurrentMonthNet);
+
+        var savingsRate = vm.TotalIncome > 0m ? (vm.TotalIncome - vm.TotalExpense) / vm.TotalIncome * 100m : 0m;
+        var netPositive = vm.CumulativeNetBalance >= 0m;
+        BalancePillBorder.Background = (Brush)FindResource(netPositive ? "Theme.AccentSurface" : "Theme.ExpenseSurface");
+        BalancePillText.Foreground = (Brush)FindResource(netPositive ? "Theme.AccentHover" : "Theme.Expense");
+        BalancePillText.Text = vm.TotalIncome > 0m ? $"%{(savingsRate >= 0m ? savingsRate : 0m):0} Tasarruf" : "Net";
+        BalanceSubText.Text = $"{vm.ActiveAccounts.Count} aktif hesap · kümülatif bakiye";
+
+        var txIncomeCount = vm.Transactions.Count(t => string.Equals(t.Type, "Gelir", StringComparison.OrdinalIgnoreCase));
+        var txExpenseCount = vm.Transactions.Count(t => string.Equals(t.Type, "Gider", StringComparison.OrdinalIgnoreCase));
+        IncomePillText.Text = $"↗ {txIncomeCount} giriş";
+        IncomeSubText.Text = vm.InvestmentSummary is { HoldingCount: > 0 } ? $"Portföy: {vm.InvestmentSummary.HoldingCount} pozisyon" : "Tüm dönem toplam gelir";
+        ExpensePillText.Text = $"↘ {txExpenseCount} çıkış";
+        ExpenseSubText.Text = vm.CategoryExpenses.Count > 0 ? $"En yüksek: {vm.CategoryExpenses[0].Category}" : "Tüm dönem toplam gider";
+
+        var monthPositive = vm.CurrentMonthNet >= 0m;
+        MonthNetPillBorder.Background = (Brush)FindResource(monthPositive ? "Theme.IncomeSurface" : "Theme.ExpenseSurface");
+        MonthNetPillText.Foreground = (Brush)FindResource(monthPositive ? "Theme.Income" : "Theme.Expense");
+        MonthNetPillText.Text = monthPositive ? "Artıda" : "Ekside";
+        MonthNetText.Foreground = (Brush)FindResource(monthPositive ? "Theme.TextPrimary" : "Theme.Expense");
 
         var recent = vm.RecentTransactions.Select(x => new RecentDashboardRow(
             x.Type, x.Description, $"{x.Category} · {x.Date.ToString("dd MMM", Tr)}",
@@ -1316,7 +1683,9 @@ public partial class MainWindow : Window
 
         if (DashboardHealthScoreText is not null && vm.HealthScore is { } health)
         {
-            DashboardHealthScoreText.Text = $"Sağlık Skoru: {health.OverallScore}/100 ({health.GradeLabel}) · {health.EmergencyRunwayMonths:0.#} ay fon";
+            DashboardHealthScoreText.Text = health.HasInsufficientData
+                ? "Sağlık Skoru: —/100 (Veri bekleniyor)"
+                : $"Sağlık Skoru: {health.OverallScore}/100 ({health.GradeLabel}) · {health.EmergencyRunwayMonths:0.#} ay fon";
         }
         else if (DashboardHealthScoreText is not null)
         {
@@ -1334,6 +1703,7 @@ public partial class MainWindow : Window
         RenderDashboardSmartInsights(vm);
 
         StatusText.Text = vm.StatusMessage;
+        _tabDataVersions["overview"] = _services.DataVersion.CurrentVersion;
 
         static Brush AccountSurface(FinancialAccountType type) =>
             AccountSurfaceHelper(type);
@@ -1387,7 +1757,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"Düzenli plan oluşturulamadı.\n\n{ex.Message}",
+            ThemedMessageDialog.Show(this, $"Düzenli plan oluşturulamadı.\n\n{ex.Message}",
                 "Abonelik Dönüştürme", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -1420,7 +1790,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"Demo çalışma alanı oluşturulamadı.\n\n{ex.Message}",
+            ThemedMessageDialog.Show(this, $"Demo çalışma alanı oluşturulamadı.\n\n{ex.Message}",
                 "Demo Çalışma Alanı", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -1437,6 +1807,7 @@ public partial class MainWindow : Window
 
     private void OnPrivacyModeChanged()
     {
+        MotionHelper.StopActiveAnimations(ContentHost);
         SyncSecurityUi();
         RefreshWorkspaceData();
     }
@@ -1577,29 +1948,40 @@ public partial class MainWindow : Window
             costPts.Add(new Point(x, yCost));
         }
 
+        var portfolioStroke = (Brush)FindResource("Theme.ChartPortfolioStroke");
+        var portfolioFill = (Brush)FindResource("Theme.ChartPortfolioFill");
+
         if (history.Count >= 2)
         {
-            OverviewPortfolioChartCanvas.Children.Add(new System.Windows.Shapes.Polyline
+            var areaPts = new PointCollection { new Point(valuePts[0].X, padY + usableH) };
+            foreach (var pt in valuePts) areaPts.Add(pt);
+            areaPts.Add(new Point(valuePts[^1].X, padY + usableH));
+            OverviewPortfolioChartCanvas.Children.Add(new Polygon
+            {
+                Points = areaPts,
+                Fill = portfolioFill
+            });
+            OverviewPortfolioChartCanvas.Children.Add(new Polyline
             {
                 Points = costPts,
                 Stroke = (Brush)FindResource("Theme.TextMuted"),
                 StrokeThickness = 1.2,
                 StrokeDashArray = new DoubleCollection { 3, 2 }
             });
-            OverviewPortfolioChartCanvas.Children.Add(new System.Windows.Shapes.Polyline
+            OverviewPortfolioChartCanvas.Children.Add(new Polyline
             {
                 Points = valuePts,
-                Stroke = (Brush)FindResource("Theme.AccentPrimary"),
+                Stroke = portfolioStroke,
                 StrokeThickness = 2.0
             });
         }
 
         var lastPt = valuePts[^1];
-        var dot = new System.Windows.Shapes.Ellipse
+        var dot = new Ellipse
         {
             Width = 6,
             Height = 6,
-            Fill = (Brush)FindResource("Theme.AccentPrimary")
+            Fill = portfolioStroke
         };
         Canvas.SetLeft(dot, lastPt.X - 3d);
         Canvas.SetTop(dot, lastPt.Y - 3d);
@@ -1940,6 +2322,7 @@ public partial class MainWindow : Window
             geo.Freeze();
             var sliceName = shown[i].Name;
             var p=new System.Windows.Shapes.Path{Data=geo,Stroke=new SolidColorBrush(Palette[i%Palette.Length]),StrokeThickness=12,StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round,Cursor=Cursors.Hand,ToolTip=$"{shown[i].Name}: {Money(shown[i].Value)} ({shown[i].Value/total:P0})\nTıklayarak İşlemler ekranında filtreleyin"};
+            MotionHelper.SetDonutSliceMeta(p, new DonutSliceAnimationInfo(52d * sweep * Math.PI / 180d, 12d, (arcStart + 90d) / 360d, sweep / 360d));
             p.MouseLeftButtonUp += (_, _) => DrillDownDashboardCategory(sliceName);
             DonutCanvas.Children.Add(p);
         }
@@ -1980,7 +2363,7 @@ public partial class MainWindow : Window
         else
             ShowPage("transactions");
 
-        if (TransactionsPage.Content is TransactionsView tv && tv.IsLoaded)
+        if (TransactionsPage.Content is TransactionsView tv)
         {
             var pending = _services.NavigationContext.ConsumePendingTransactionFilter();
             tv.ApplyFilterRequest(pending ?? request);
@@ -1993,6 +2376,7 @@ public partial class MainWindow : Window
         SetNavigationSelection(_pageHistory.Current);
         DrawCashflow();
         DrawCategories(_lastCategoryData);
+        StartBreathingAurora();
     }
 
     private void OnLanguageChanged(object? sender, string _)
@@ -2003,6 +2387,7 @@ public partial class MainWindow : Window
         MonthLabel.Text = DateTime.Today.ToString("MMMM yyyy", culture);
         UpdateWindowTitle();
         RefreshSidebarNavContent();
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() => MoveActiveNavPill(_pageHistory.Current, animate: false)));
         RefreshWorkspaceData();
     }
     private sealed record CategoryRow(Brush Swatch,string Name,string Amount,double Progress);

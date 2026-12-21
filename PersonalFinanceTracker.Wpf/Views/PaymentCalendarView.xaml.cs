@@ -27,6 +27,7 @@ public partial class PaymentCalendarView : UserControl
         _services = services ?? throw new ArgumentNullException(nameof(services));
         _viewModel = _services.GetRequiredService<PaymentCalendarViewModel>();
         _viewModel.RecordsChanged += OnViewModelRecordsChanged;
+        _services.AppSecurityService.PrivacyModeChanged += OnPrivacyModeChanged;
         DataContext = _viewModel;
         InitializeComponent();
         FilterBox.ItemsSource = new[]
@@ -46,7 +47,17 @@ public partial class PaymentCalendarView : UserControl
 
     private void OnViewModelRecordsChanged() => RecordsChanged?.Invoke();
 
-    internal void DetachEvents() => _viewModel.RecordsChanged -= OnViewModelRecordsChanged;
+    private void OnPrivacyModeChanged()
+    {
+        if (Dispatcher.CheckAccess()) Refresh();
+        else Dispatcher.BeginInvoke(Refresh);
+    }
+
+    internal void DetachEvents()
+    {
+        _viewModel.RecordsChanged -= OnViewModelRecordsChanged;
+        _services.AppSecurityService.PrivacyModeChanged -= OnPrivacyModeChanged;
+    }
 
     public void Refresh()
     {
@@ -105,7 +116,9 @@ public partial class PaymentCalendarView : UserControl
             PlansGrid.Height = Math.Clamp(planRows.Count * 44d + 38d, 120d, 420d);
             EmptyText.Text = planRows.Count == 0 ? "Henüz düzenli işlem planı yok." : string.Empty;
             EmptyText.Visibility = planRows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            SummaryText.Text = _viewModel.SummaryText;
+            SummaryText.Text = _services.AppSecurityService.IsPrivacyModeEnabled
+            ? $"{_viewModel.PendingCount + _viewModel.OverdueCount} bekleyen · ₺ ••••"
+            : _viewModel.SummaryText;
             VisibleCountText.Text = _viewModel.VisibleCount.ToString(Tr);
             PendingCountText.Text = "—";
             OverdueCountText.Text = "—";
@@ -138,7 +151,9 @@ public partial class PaymentCalendarView : UserControl
         PendingCountText.Text = rows.Count(x => x.StatusLabel == "Bekliyor").ToString(Tr);
         OverdueCountText.Text = rows.Count(x => x.StatusLabel == "Gecikti").ToString(Tr);
         CompletedCountText.Text = rows.Count(x => x.StatusLabel == "Ödendi").ToString(Tr);
-        SummaryText.Text = _viewModel.SummaryText;
+        SummaryText.Text = _services.AppSecurityService.IsPrivacyModeEnabled
+            ? $"{_viewModel.PendingCount + _viewModel.OverdueCount} bekleyen · ₺ ••••"
+            : _viewModel.SummaryText;
         StatusText.Text = _viewModel.StatusMessage;
         SetActions(rows.Count > 0);
     }
@@ -167,7 +182,7 @@ public partial class PaymentCalendarView : UserControl
             return;
         }
         if (row.Occurrence.Status != RecurrenceOccurrenceStatus.Pending) { StatusText.Text = "Bu ödeme zaten işlendi."; return; }
-        if (MessageBox.Show(Window.GetWindow(this), $"‘{row.PlanName}’ için {Money(row.Occurrence.Amount)} tutarında {row.Type.ToLowerInvariant()} işlemi oluşturulsun mu?", "Ödeme onayı", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        if (ThemedMessageDialog.Show(Window.GetWindow(this), $"‘{row.PlanName}’ için {Money(row.Occurrence.Amount)} tutarında {row.Type.ToLowerInvariant()} işlemi oluşturulsun mu?", "Ödeme onayı", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         try
         {
             _viewModel.MarkPaid(row.Occurrence.PlanId, row.Occurrence.ScheduledDate);
@@ -193,7 +208,7 @@ public partial class PaymentCalendarView : UserControl
     {
         if (!_viewModel.SupportsRecurringSchema || OccurrenceGrid.SelectedItem is not OccurrenceRow row || row.Occurrence.Status != RecurrenceOccurrenceStatus.Pending) { StatusText.Text = "Atlamak için bekleyen bir ödeme seçin."; return; }
         if (row.Occurrence.PlanId < 0) { StatusText.Text = "Kredi kartı taksiti buradan atlanamaz."; return; }
-        if (MessageBox.Show(Window.GetWindow(this), $"‘{row.PlanName}’ ödemesini bu dönem için atlamak istiyor musunuz?", "Ödeme dönemini atla", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        if (ThemedMessageDialog.Show(Window.GetWindow(this), $"‘{row.PlanName}’ ödemesini bu dönem için atlamak istiyor musunuz?", "Ödeme dönemini atla", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
         try
         {
             _viewModel.Skip(row.Occurrence.PlanId, row.Occurrence.ScheduledDate);
@@ -235,5 +250,5 @@ public partial class PaymentCalendarView : UserControl
         DetailEmptyText.Visibility = Visibility.Visible;
     }
     private static string Status(RecurringOccurrence item, DateTime today) => item.Status switch { RecurrenceOccurrenceStatus.Paid => "Ödendi", RecurrenceOccurrenceStatus.Skipped => "Atlandı", _ => item.EffectiveDate.Date < today.Date ? "Gecikti" : "Bekliyor" };
-    private static string Money(decimal value) => value.ToString("C2", Tr);
+    private string Money(decimal value) => _services.AppSecurityService.IsPrivacyModeEnabled ? "₺ ••••" : value.ToString("C2", Tr);
 }

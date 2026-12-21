@@ -23,6 +23,8 @@ public partial class ProMarketChartControl : UserControl
     private string _activeRangeKey = "3A";
 
     private bool _isCandlestickMode = true;
+    private bool _userPreferredCandlestickMode = true;
+    private bool _isLoading;
     private bool _showMa20;
     private bool _showMa50;
     private bool _showEma20;
@@ -47,6 +49,28 @@ public partial class ProMarketChartControl : UserControl
 
     public event EventHandler<string>? TimeframeRequested;
 
+    internal bool IsLoading => _isLoading;
+    internal string ActiveRangeKey => _activeRangeKey;
+    internal string CurrencyCode => _currencyCode;
+    internal int SeriesCount => _fullSeries.Count;
+    internal bool HasOhlc => _hasOhlc;
+    internal bool IsIntraday => _isIntraday;
+    internal decimal? LastClosePrice => _fullSeries.Count > 0 ? _fullSeries[^1].ClosePrice : null;
+    internal string ReadoutCloseDisplay => ReadoutCloseText.Text;
+    internal int Ma20PointsCount => _ma20Full.Count;
+    internal int Ma50PointsCount => _ma50Full.Count;
+    internal int Ema20PointsCount => _ema20Full.Count;
+
+    internal void SetLoading(bool isLoading)
+    {
+        _isLoading = isLoading;
+        LoadingBadge.Visibility = isLoading ? Visibility.Visible : Visibility.Collapsed;
+        if (isLoading && _fullSeries.Count < 2)
+            EmptyStateText.Visibility = Visibility.Collapsed;
+        else if (!isLoading && _fullSeries.Count < 2)
+            EmptyStateText.Visibility = Visibility.Visible;
+    }
+
     internal void SetSeries(
         IReadOnlyList<MarketPricePoint> points,
         string currencyCode,
@@ -68,8 +92,7 @@ public partial class ProMarketChartControl : UserControl
         _ma50Full = _fullSeries.Count >= 50 ? MarketAnalyticsHelper.CalculateSimpleMovingAverage(_fullSeries, 50) : [];
         _ema20Full = _fullSeries.Count >= 20 ? MarketAnalyticsHelper.CalculateExponentialMovingAverage(_fullSeries, 20) : [];
 
-        if (!_hasOhlc)
-            _isCandlestickMode = false;
+        _isCandlestickMode = _hasOhlc && _userPreferredCandlestickMode;
 
         _viewStart = 0;
         _viewCount = _fullSeries.Count;
@@ -150,6 +173,7 @@ public partial class ProMarketChartControl : UserControl
     private void CandleMode_Click(object sender, RoutedEventArgs e)
     {
         if (!_hasOhlc) return;
+        _userPreferredCandlestickMode = true;
         _isCandlestickMode = true;
         SyncToolbarUi();
         RedrawChart();
@@ -157,6 +181,7 @@ public partial class ProMarketChartControl : UserControl
 
     private void AreaMode_Click(object sender, RoutedEventArgs e)
     {
+        _userPreferredCandlestickMode = false;
         _isCandlestickMode = false;
         SyncToolbarUi();
         RedrawChart();
@@ -408,7 +433,7 @@ public partial class ProMarketChartControl : UserControl
 
         if (_fullSeries.Count < 2)
         {
-            EmptyStateText.Visibility = Visibility.Visible;
+            EmptyStateText.Visibility = _isLoading ? Visibility.Collapsed : Visibility.Visible;
             _visualHost.Clear();
             return;
         }

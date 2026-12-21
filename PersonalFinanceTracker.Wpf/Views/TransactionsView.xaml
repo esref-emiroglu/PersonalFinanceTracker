@@ -3,7 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:PersonalFinanceTracker.Wpf"
              Language="tr-TR"
-             Background="{DynamicResource Theme.Background}"
+             Background="Transparent"
              FontFamily="Segoe UI Variable Display, Segoe UI"
              UseLayoutRounding="True" SnapsToDevicePixels="True">
     <UserControl.Resources>
@@ -26,6 +26,16 @@
             <Setter Property="Background" Value="{DynamicResource Theme.ButtonBg}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource Theme.ButtonBorder}"/>
             <Setter Property="FontSize" Value="12"/>
+        </Style>
+        <Style x:Key="DuplicateRowButton" TargetType="Button" BasedOn="{StaticResource Fintech.GhostButton}">
+            <Setter Property="Width" Value="28"/>
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="MinHeight" Value="28"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Margin" Value="0,0,4,0"/>
+            <Setter Property="Foreground" Value="{DynamicResource Theme.AccentHover}"/>
+            <Setter Property="ToolTip" Value="{DynamicResource Str.Transactions.DuplicateTooltip}"/>
+            <Setter Property="Focusable" Value="False"/>
         </Style>
         <Style x:Key="EditRowButton" TargetType="Button" BasedOn="{StaticResource Fintech.GhostButton}">
             <Setter Property="Width" Value="28"/>
@@ -118,11 +128,11 @@
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <WrapPanel Grid.Row="0" Margin="0,0,0,8">
                     <Grid Width="270" Height="38" Margin="0,0,8,0">
-                        <TextBox x:Name="SearchBox" Style="{StaticResource Fintech.TextBox}" MinHeight="38" Height="38" Padding="32,0,12,0" FontSize="12.5" ToolTip="Açıklamada ara" TextChanged="FilterChanged"/>
+                        <TextBox x:Name="SearchBox" Style="{StaticResource Fintech.TextBox}" MinHeight="38" Height="38" Padding="32,0,12,0" FontSize="12.5" ToolTip="Açıklamada ara" TextChanged="SearchBox_TextChanged"/>
                         <Viewbox Width="13" Height="13" Margin="11,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False">
                             <Canvas Width="24" Height="24"><Path Data="{StaticResource Icon.Search}" Stroke="{DynamicResource Theme.TextMuted}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Canvas>
                         </Viewbox>
-                        <TextBlock Text="İşlem veya #etiket ara..." Margin="32,0,12,0" VerticalAlignment="Center" Foreground="{DynamicResource Theme.TextMuted}" FontSize="12" IsHitTestVisible="False">
+                        <TextBlock Text="{DynamicResource Str.Transactions.SearchPlaceholder}" Margin="32,0,12,0" VerticalAlignment="Center" Foreground="{DynamicResource Theme.TextMuted}" FontSize="12" IsHitTestVisible="False">
                             <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=SearchBox}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
                         </TextBlock>
                     </Grid>
@@ -141,9 +151,9 @@
                 <WrapPanel Grid.Row="1" VerticalAlignment="Center">
                     <DatePicker x:Name="FromDate" Width="148" Height="36" Margin="0,0,8,0" Style="{StaticResource Fintech.DatePicker}" SelectedDateChanged="FilterChanged"/>
                     <DatePicker x:Name="ToDate" Width="148" Height="36" Margin="0,0,8,0" Style="{StaticResource Fintech.DatePicker}" SelectedDateChanged="FilterChanged"/>
-                    <Button x:Name="ThisMonthButton" Content="Bu Ay" Style="{StaticResource QuickButton}" Click="ThisMonth_Click"/>
-                    <Button x:Name="LastMonthButton" Content="Geçen Ay" Style="{StaticResource QuickButton}" Click="LastMonth_Click"/>
-                    <Button x:Name="AllTimeButton" Content="Tüm Zamanlar" Style="{StaticResource QuickButton}" Margin="0" Click="AllTime_Click"/>
+                    <Button x:Name="ThisMonthButton" Content="{DynamicResource Str.Transactions.ThisMonthBtn}" Style="{StaticResource QuickButton}" Click="ThisMonth_Click"/>
+                    <Button x:Name="LastMonthButton" Content="{DynamicResource Str.Transactions.LastMonthBtn}" Style="{StaticResource QuickButton}" Click="LastMonth_Click"/>
+                    <Button x:Name="AllTimeButton" Content="{DynamicResource Str.Transactions.AllTimeBtn}" Style="{StaticResource QuickButton}" Margin="0" Click="AllTime_Click"/>
                 </WrapPanel>
             </Grid>
         </Border>
@@ -155,16 +165,16 @@
                     <TextBlock x:Name="BulkSelectedCountText" Text="0 seçili" Foreground="{DynamicResource Theme.TextPrimary}" FontSize="11.5" FontWeight="Bold" Typography.NumeralAlignment="Tabular"/>
                 </Border>
                 <ComboBox x:Name="BulkCategoryCombo" Width="175" Height="34" IsEditable="True" Style="{StaticResource Fintech.ComboBox}" Margin="0,2,6,2" ToolTip="Toplu atanacak kategori adı"/>
-                <Button Content="Kategori Ata" Style="{StaticResource Fintech.SecondaryButton}" MinHeight="34" Height="34" Padding="12,4" FontSize="11.5" Margin="0,2,12,2" Click="BulkAssignCategory_Click"/>
+                <Button Content="{DynamicResource Str.Transactions.BulkAssignCategory}" Style="{StaticResource Fintech.SecondaryButton}" MinHeight="34" Height="34" Padding="12,4" FontSize="11.5" Margin="0,2,12,2" Click="BulkAssignCategory_Click"/>
                 <Grid Width="175" Height="34" Margin="0,2,6,2">
                     <TextBox x:Name="BulkTagsBox" Style="{StaticResource Fintech.TextBox}" MinHeight="34" Height="34" FontSize="12" Padding="10,0" ToolTip="Virgül veya boşlukla ayrılmış #etiketler"/>
                     <TextBlock Text="#etiket (örn. #tatil)" Margin="11,0" VerticalAlignment="Center" Foreground="{DynamicResource Theme.TextMuted}" FontSize="11.5" IsHitTestVisible="False">
                         <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=BulkTagsBox}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
                     </TextBlock>
                 </Grid>
-                <Button Content="Etiket Ekle" Style="{StaticResource Fintech.SecondaryButton}" MinHeight="34" Height="34" Padding="12,4" FontSize="11.5" Margin="0,2,12,2" Click="BulkAddTags_Click"/>
-                <Button Content="Seçilileri Sil" Style="{StaticResource Fintech.DangerButton}" MinHeight="34" Height="34" Padding="12,4" FontSize="11.5" Margin="0,2,6,2" Click="BulkDelete_Click"/>
-                <Button Content="Seçimi Temizle" Style="{StaticResource Fintech.GhostButton}" MinHeight="34" Height="34" Padding="10,4" FontSize="11.5" Margin="0,2,0,2" Click="BulkClearSelection_Click"/>
+                <Button Content="{DynamicResource Str.Transactions.BulkAddTags}" Style="{StaticResource Fintech.SecondaryButton}" MinHeight="34" Height="34" Padding="12,4" FontSize="11.5" Margin="0,2,12,2" Click="BulkAddTags_Click"/>
+                <Button Content="{DynamicResource Str.Transactions.BulkDelete}" Style="{StaticResource Fintech.DangerButton}" MinHeight="34" Height="34" Padding="12,4" FontSize="11.5" Margin="0,2,6,2" Click="BulkDelete_Click"/>
+                <Button Content="{DynamicResource Str.Transactions.BulkClear}" Style="{StaticResource Fintech.GhostButton}" MinHeight="34" Height="34" Padding="10,4" FontSize="11.5" Margin="0,2,0,2" Click="BulkClearSelection_Click"/>
             </WrapPanel>
         </Border>
 
@@ -172,22 +182,22 @@
         <Border Grid.Row="3" BorderBrush="{DynamicResource Theme.BorderSubtle}" BorderThickness="0,0,0,1" Padding="4,4,4,10" Margin="0,0,0,2">
             <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,18,0">
-                    <TextBlock Text="SEÇİLİ KAYIT" Style="{StaticResource Fintech.StatLabel}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <TextBlock Text="{DynamicResource Str.Transactions.SummaryCount}" Style="{StaticResource Fintech.StatLabel}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                     <TextBlock x:Name="CountLabel" Text="0 işlem" Foreground="{DynamicResource Theme.TextPrimary}" FontSize="13" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center"/>
                 </StackPanel>
                 <Border Width="1" Height="16" Background="{DynamicResource Theme.BorderSubtle}" Margin="0,0,18,0" VerticalAlignment="Center"/>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,18,0">
-                    <TextBlock Text="TOPLAM GELİR" Style="{StaticResource Fintech.StatLabel}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <TextBlock Text="{DynamicResource Str.Transactions.SummaryIncome}" Style="{StaticResource Fintech.StatLabel}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                     <TextBlock x:Name="FilteredIncomeText" Text="₺0,00" Foreground="{DynamicResource Theme.Income}" FontSize="13" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center"/>
                 </StackPanel>
                 <Border Width="1" Height="16" Background="{DynamicResource Theme.BorderSubtle}" Margin="0,0,18,0" VerticalAlignment="Center"/>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,18,0">
-                    <TextBlock Text="TOPLAM GİDER" Style="{StaticResource Fintech.StatLabel}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <TextBlock Text="{DynamicResource Str.Transactions.SummaryExpense}" Style="{StaticResource Fintech.StatLabel}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                     <TextBlock x:Name="FilteredExpenseText" Text="₺0,00" Foreground="{DynamicResource Theme.Expense}" FontSize="13" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center"/>
                 </StackPanel>
                 <Border Width="1" Height="16" Background="{DynamicResource Theme.BorderSubtle}" Margin="0,0,18,0" VerticalAlignment="Center"/>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="NET AKIŞ" Style="{StaticResource Fintech.StatLabel}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <TextBlock Text="{DynamicResource Str.Transactions.SummaryNet}" Style="{StaticResource Fintech.StatLabel}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                     <TextBlock x:Name="FilteredNetText" Text="₺0,00" Foreground="{DynamicResource Theme.TextPrimary}" FontSize="13" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center"/>
                 </StackPanel>
             </WrapPanel>
@@ -195,10 +205,10 @@
 
         <!-- Edge-to-Edge Linear Table (Zero Outer Box-in-Box Frame) -->
         <Grid Grid.Row="4" HorizontalAlignment="Stretch" MinWidth="0">
-            <DataGrid x:Name="TransactionsGrid" Style="{StaticResource Fintech.DataGrid}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="None" Background="Transparent" Foreground="{DynamicResource Theme.TextPrimary}" FontSize="13" BorderThickness="0" RowHeight="48" ColumnHeaderHeight="38" CanUserAddRows="False" CanUserResizeRows="False" SelectionMode="Extended" SelectionUnit="FullRow" SelectionChanged="TransactionsGrid_SelectionChanged" EnableRowVirtualization="True" EnableColumnVirtualization="True" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto" SizeChanged="TransactionsGrid_SizeChanged">
+            <DataGrid x:Name="TransactionsGrid" Style="{StaticResource Fintech.DataGrid}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="None" Background="Transparent" Foreground="{DynamicResource Theme.TextPrimary}" FontSize="13" BorderThickness="0" RowHeight="48" ColumnHeaderHeight="38" CanUserAddRows="False" CanUserResizeRows="False" SelectionMode="Extended" SelectionUnit="FullRow" SelectionChanged="TransactionsGrid_SelectionChanged" EnableRowVirtualization="True" EnableColumnVirtualization="False" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto" SizeChanged="TransactionsGrid_SizeChanged">
                 <DataGrid.Columns>
-                    <DataGridTextColumn Header="TARİH" Binding="{Binding Date, StringFormat=dd.MM.yyyy}" Width="106" MinWidth="98"/>
-                    <DataGridTemplateColumn Header="AÇIKLAMA &amp; ETİKET" Width="*" MinWidth="220">
+                    <DataGridTextColumn Header="{DynamicResource Str.Transactions.ColDate}" Binding="{Binding Date, StringFormat=dd.MM.yyyy}" Width="106" MinWidth="98"/>
+                    <DataGridTemplateColumn Header="{DynamicResource Str.Transactions.ColDescTag}" Width="*" MinWidth="220">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
                                 <StackPanel VerticalAlignment="Center">
@@ -225,14 +235,14 @@
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="KATEGORİ" Width="160" MinWidth="140">
+                    <DataGridTemplateColumn Header="{DynamicResource Str.Transactions.ColCategory}" Width="160" MinWidth="140">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
                                 <TextBlock Text="{Binding Category}" Foreground="{DynamicResource Theme.TextSecondary}" FontSize="12" FontWeight="Medium" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Category}"/>
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="TÜR" Width="100" MinWidth="90">
+                    <DataGridTemplateColumn Header="{DynamicResource Str.Transactions.ColType}" Width="100" MinWidth="90">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -247,7 +257,7 @@
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTextColumn Header="TUTAR" Width="156" MinWidth="135" HeaderStyle="{StaticResource Fintech.DataGridHeaderRight}" ElementStyle="{StaticResource AmountCell}">
+                    <DataGridTextColumn Header="{DynamicResource Str.Transactions.ColAmount}" Width="156" MinWidth="135" HeaderStyle="{StaticResource Fintech.DataGridHeaderRight}" ElementStyle="{StaticResource AmountCell}">
                         <DataGridTextColumn.Binding>
                             <MultiBinding Converter="{StaticResource SignedPrivacyAmountConverter}">
                                 <Binding Path="Amount"/>
@@ -256,11 +266,14 @@
                             </MultiBinding>
                         </DataGridTextColumn.Binding>
                     </DataGridTextColumn>
-                    <DataGridTemplateColumn Header="" Width="86" MinWidth="82" HeaderStyle="{StaticResource Fintech.DataGridHeaderCenter}">
+                    <DataGridTemplateColumn Header="" Width="112" MinWidth="108" HeaderStyle="{StaticResource Fintech.DataGridHeaderCenter}">
                         <DataGridTemplateColumn.CellStyle><Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}"><Setter Property="Padding" Value="4,4"/></Style></DataGridTemplateColumn.CellStyle>
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
                                 <StackPanel Style="{StaticResource HoverRevealActionsPanel}" Orientation="Horizontal" HorizontalAlignment="Center">
+                                    <Button Tag="{Binding}" Style="{StaticResource DuplicateRowButton}" Click="DuplicateTransaction_Click" AutomationProperties.Name="İşlemi bugünün tarihiyle kopyala">
+                                        <Viewbox Width="13" Height="13"><Canvas Width="24" Height="24"><Path Data="M9,9 H19 V19 H9 Z M5,15 H4 A2,2 0 0 1 2,13 V4 A2,2 0 0 1 4,2 H13 A2,2 0 0 1 15,4 V5" Stroke="{DynamicResource Theme.AccentHover}" StrokeThickness="1.9" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas></Viewbox>
+                                    </Button>
                                     <Button Tag="{Binding}" Style="{StaticResource EditRowButton}" Click="EditTransaction_Click">
                                         <Viewbox Width="13" Height="13"><Canvas Width="24" Height="24"><Path Data="{StaticResource Icon.Edit}" Stroke="{DynamicResource Theme.TextSecondary}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas></Viewbox>
                                     </Button>

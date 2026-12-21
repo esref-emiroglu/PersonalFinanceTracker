@@ -404,7 +404,7 @@ internal sealed class InvestmentsViewModel : ObservableObject
     {
         ArgumentNullException.ThrowIfNull(input);
         var id = _services.CreateWatchlistStore().Add(input);
-        Refresh();
+        ReloadWatchlistOnly(refreshSparklines: true);
         StatusMessage = $"{input.Symbol.Trim().ToUpperInvariant()} takip listesine eklendi.";
         return id;
     }
@@ -414,17 +414,66 @@ internal sealed class InvestmentsViewModel : ObservableObject
         var removed = _services.CreateWatchlistStore().Remove(id);
         if (removed)
         {
-            Refresh();
+            ReloadWatchlistOnly(refreshSparklines: false);
             StatusMessage = "Sembol takip listesinden çıkarıldı.";
         }
         return removed;
     }
+
+    public bool RemoveWatchlistSymbol(string symbol, InvestmentAssetType assetType)
+    {
+        var removed = _services.CreateWatchlistStore().RemoveBySymbol(symbol, assetType) > 0;
+        if (removed)
+        {
+            ReloadWatchlistOnly(refreshSparklines: false);
+            StatusMessage = $"{symbol.Trim().ToUpperInvariant()} takip listesinden çıkarıldı.";
+        }
+        return removed;
+    }
+
+    private void ReloadWatchlistOnly(bool refreshSparklines)
+    {
+        _watchlistItems = File.Exists(_services.Database.PathName)
+            ? _services.CreateWatchlistStore().Load()
+            : [];
+        if (refreshSparklines && File.Exists(_services.Database.PathName))
+        {
+            var historyStore = _services.CreateMarketPriceHistoryStore();
+            var sparkKeys = _allHoldings
+                .Select(h => (h.Symbol, h.AssetType, h.CurrencyCode))
+                .Concat(_watchlistItems.Select(w => (w.Symbol, w.AssetType, w.CurrencyCode)));
+            _sparklinesByKey = historyStore.LoadRecentSparklines(sparkKeys, days: 30);
+            OnPropertyChanged(nameof(SparklinesByKey));
+        }
+        OnPropertyChanged(nameof(WatchlistItems));
+    }
+
+    public bool TryGetCachedChartSeries(
+        string symbol,
+        InvestmentAssetType assetType,
+        string currencyCode,
+        string rangeKey,
+        out MarketAssetSnapshot? snapshot)
+    {
+        var cleanSymbol = (symbol ?? string.Empty).Trim().ToUpperInvariant();
+        var cleanRange = (rangeKey ?? "3A").Trim().ToUpperInvariant();
+        return _services.ChartSeriesCache.TryGet(cleanSymbol, assetType, currencyCode, cleanRange, out snapshot);
+    }
+
+    public Task<MarketAssetSnapshot?> LoadChartSeriesAsync(
+        string symbol,
+        InvestmentAssetType assetType,
+        string currencyCode,
+        string rangeKey,
+        CancellationToken cancellationToken = default)
+        => LoadChartSeriesAsync(symbol, assetType, currencyCode, rangeKey, bypassCache: false, cancellationToken);
 
     public async Task<MarketAssetSnapshot?> LoadChartSeriesAsync(
         string symbol,
         InvestmentAssetType assetType,
         string currencyCode,
         string rangeKey,
+        bool bypassCache,
         CancellationToken cancellationToken = default)
     {
         var normalizedKey = (rangeKey ?? "3A").Trim().ToUpperInvariant();
@@ -432,7 +481,11 @@ internal sealed class InvestmentsViewModel : ObservableObject
         if (cleanSymbol.Length == 0)
             return null;
 
-        if (normalizedKey == "1G")
+        if (!bypassCache && _services.ChartSeriesCache.TryGet(cleanSymbol, assetType, currencyCode, normalizedKey, out var memCached))
+            return memCached;
+
+        // TEFAS funds are priced once daily — widen 1G/1H to 30-day daily history and skip intraday endpoints
+        if (normalizedKey == "1G" && assetType != InvestmentAssetType.Fund)
         {
             var intraday = await _services.CreateMarketDataService()
                 .FetchIntradayHistoryAsync(cleanSymbol, assetType, currencyCode, cancellationToken);
@@ -440,42 +493,55 @@ internal sealed class InvestmentsViewModel : ObservableObject
             {
                 if (intraday.Quote.Price > 0m)
                     CacheSnapshotInMemory(assetType, intraday);
+                _services.ChartSeriesCache.Set(cleanSymbol, assetType, currencyCode, normalizedKey, intraday);
                 return intraday;
             }
         }
 
         var days = normalizedKey switch
         {
-            "1H" => 7,
+            "1G" => assetType == InvestmentAssetType.Fund ? 30 : 7,
+            "1H" => assetType == InvestmentAssetType.Fund ? 30 : 7,
             "1A" => 30,
             "3A" => 90,
             _ => 365
         };
 
-        var cached = _services.CreateMarketPriceHistoryStore().LoadHistory(cleanSymbol, assetType, currencyCode, days);
-        var quoteMeta = TryGetQuoteMetadata(cleanSymbol, assetType, currencyCode);
-        if (cached.Count >= 2)
+        if (!bypassCache)
         {
-            var quote = new MarketPriceQuote(
-                cleanSymbol,
-                currencyCode,
-                quoteMeta?.Price ?? cached[^1].ClosePrice,
-                quoteMeta?.SourceName ?? "Önbellek",
-                quoteMeta?.LastUpdatedUtc ?? DateTime.UtcNow,
-                quoteMeta?.PreviousClose,
-                quoteMeta?.DailyChangePercent,
-                quoteMeta?.DelayBadge ?? "Kayıtlı",
-                quoteMeta?.ResolvedName);
-            return new MarketAssetSnapshot(quote, cached, HasOhlc: assetType != InvestmentAssetType.Fund, IsIntraday: false);
+            var cached = _services.CreateMarketPriceHistoryStore().LoadHistory(cleanSymbol, assetType, currencyCode, days);
+            var quoteMeta = TryGetQuoteMetadata(cleanSymbol, assetType, currencyCode);
+            if (cached.Count >= 2)
+            {
+                var quote = new MarketPriceQuote(
+                    cleanSymbol,
+                    currencyCode,
+                    quoteMeta?.Price ?? cached[^1].ClosePrice,
+                    quoteMeta?.SourceName ?? "Önbellek",
+                    quoteMeta?.LastUpdatedUtc ?? DateTime.UtcNow,
+                    quoteMeta?.PreviousClose,
+                    quoteMeta?.DailyChangePercent,
+                    quoteMeta?.DelayBadge ?? "Kayıtlı",
+                    quoteMeta?.ResolvedName);
+                var dbSnap = new MarketAssetSnapshot(quote, cached, HasOhlc: assetType != InvestmentAssetType.Fund, IsIntraday: false);
+                _services.ChartSeriesCache.Set(cleanSymbol, assetType, currencyCode, normalizedKey, dbSnap);
+                return dbSnap;
+            }
         }
 
-        // Cache miss -> query live provider once and persist
+        // Cache miss or forced refresh -> query live provider once and persist
         var live = await _services.CreateMarketDataService().LookupSymbolAsync(cleanSymbol, assetType, currencyCode, cancellationToken);
         if (live is { Quote.Price: > 0m })
         {
             _services.CreateMarketPriceHistoryStore().UpsertSnapshotBatch([(assetType, live)]);
             CacheSnapshotInMemory(assetType, live);
-            return live;
+
+            var cutoff = DateTime.Today.AddDays(-days);
+            var sliced = live.History.Where(p => p.Date.Date >= cutoff).ToList();
+            var rangedHistory = sliced.Count >= 2 ? sliced : live.History;
+            var rangedSnap = new MarketAssetSnapshot(live.Quote, rangedHistory, live.HasOhlc, live.IsIntraday);
+            _services.ChartSeriesCache.Set(cleanSymbol, assetType, currencyCode, normalizedKey, rangedSnap);
+            return rangedSnap;
         }
 
         return null;
@@ -528,6 +594,8 @@ internal sealed class InvestmentsViewModel : ObservableObject
         {
             var result = await _services.CreateMarketDataService()
                 .RefreshWatchlistAsync(cancellationToken, forceRefresh);
+            if (forceRefresh)
+                _services.ChartSeriesCache.Clear();
             _lastMarketRefreshUtc = result.RefreshedAtUtc;
             _lastFailedSymbols = result.FailedSymbols ?? [];
             Refresh();
@@ -625,6 +693,7 @@ internal sealed class InvestmentsViewModel : ObservableObject
 
             if (snapshot is not null)
             {
+                _services.ChartSeriesCache.InvalidateSymbol(snapshot.Quote.Symbol, _allHoldings.FirstOrDefault(h => h.Id == holdingId)?.AssetType ?? InvestmentAssetType.Stock, snapshot.Quote.CurrencyCode);
                 _lastMarketRefreshUtc = snapshot.Quote.UpdatedAtUtc;
                 OnPropertyChanged(nameof(LastMarketRefreshUtc));
                 StatusMessage = $"{snapshot.Quote.Symbol} güncellendi ({snapshot.Quote.Source} · {snapshot.Quote.DelayBadge}).";
@@ -663,6 +732,8 @@ internal sealed class InvestmentsViewModel : ObservableObject
             var result = await _services.CreateMarketDataService()
                 .RefreshPortfolioAndRatesAsync(cancellationToken, forceRefresh);
 
+            if (forceRefresh)
+                _services.ChartSeriesCache.Clear();
             _lastMarketRefreshUtc = result.RefreshedAtUtc;
             _lastFailedSymbols = result.FailedSymbols ?? [];
             Refresh();

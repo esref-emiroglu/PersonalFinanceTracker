@@ -95,6 +95,71 @@ internal sealed record PortfolioBaseValuation(
     IReadOnlyList<string> MissingRateCurrencies,
     DateTime? OldestRateTimestampUtc);
 
+internal sealed record MarketSearchResult(
+    string Symbol,
+    string DisplayName,
+    InvestmentAssetType AssetType,
+    string CurrencyCode,
+    string MarketGroup,
+    string SourceBadge,
+    decimal? LivePrice = null,
+    decimal? DailyChangePercent = null,
+    decimal? Volume24h = null,
+    bool IsIndex = false)
+{
+    public string DisplayLabel => $"{Symbol} — {DisplayName}";
+}
+
+internal sealed record MarketPulseItem(
+    string Symbol,
+    string ShortLabel,
+    string DisplayName,
+    InvestmentAssetType AssetType,
+    string CurrencyCode,
+    decimal? Price,
+    decimal? DailyChangePercent,
+    bool IsIndex = false);
+
+internal sealed record CryptoMoverItem(
+    string Symbol,
+    string DisplayName,
+    decimal PriceUsd,
+    decimal ChangePercent24h,
+    decimal QuoteVolume24hUsd);
+
+internal sealed record CryptoTopMoversSnapshot(
+    IReadOnlyList<CryptoMoverItem> Gainers,
+    IReadOnlyList<CryptoMoverItem> Losers,
+    IReadOnlyList<CryptoMoverItem> VolumeLeaders,
+    DateTime UpdatedAtUtc,
+    bool FromCache);
+
+internal sealed record AssetRichMetadata(
+    string Symbol,
+    string CurrencyCode,
+    decimal? CurrentPrice,
+    decimal? PreviousClose,
+    decimal? DayHigh,
+    decimal? DayLow,
+    decimal? FiftyTwoWeekHigh,
+    decimal? FiftyTwoWeekLow,
+    decimal? Volume,
+    decimal? MarketCap,
+    string SourceName)
+{
+    public double? FiftyTwoWeekPositionPercent
+    {
+        get
+        {
+            if (FiftyTwoWeekHigh is not { } hi || FiftyTwoWeekLow is not { } lo || CurrentPrice is not { } cur)
+                return null;
+            if (hi <= lo || cur <= 0m)
+                return null;
+            return Math.Clamp((double)((cur - lo) / (hi - lo)) * 100d, 0d, 100d);
+        }
+    }
+}
+
 internal static class CurrencyConversionService
 {
     internal static bool TryConvert(

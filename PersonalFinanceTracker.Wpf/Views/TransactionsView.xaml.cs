@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using Microsoft.Win32;
 using PersonalFinanceTracker.Core.Infrastructure;
+using System.Windows.Threading;
 
 namespace PersonalFinanceTracker.Wpf;
 public partial class TransactionsView : UserControl
@@ -12,6 +13,7 @@ public partial class TransactionsView : UserControl
     private readonly TransactionsViewModel _viewModel;
     private readonly WorkspaceContext _workspaceContext;
     private readonly FinanceDatabase _database;
+    private readonly DispatcherTimer _searchDebounceTimer;
     private bool _suppressFilterEvents;
     public event Action? RecordsChanged;
 
@@ -27,14 +29,42 @@ public partial class TransactionsView : UserControl
         _workspaceContext = _services.WorkspaceContext;
         _viewModel = _services.GetRequiredService<TransactionsViewModel>();
         _viewModel.RecordsChanged += OnViewModelRecordsChanged;
+        _searchDebounceTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) };
+        _searchDebounceTimer.Tick += SearchDebounceTimer_Tick;
         DataContext = _viewModel;
         InitializeComponent();
+        Loaded += TransactionsView_Loaded;
+        Unloaded += TransactionsView_Unloaded;
         LoadRecords();
     }
 
     private void OnViewModelRecordsChanged() => RecordsChanged?.Invoke();
 
-    internal void DetachEvents() => _viewModel.RecordsChanged -= OnViewModelRecordsChanged;
+    private void TransactionsView_Loaded(object sender, RoutedEventArgs e)
+    {
+        var pending = _services.NavigationContext.ConsumePendingTransactionFilter();
+        if (pending is not null)
+            ApplyFilterRequest(pending);
+    }
+
+    private void TransactionsView_Unloaded(object sender, RoutedEventArgs e)
+        => _searchDebounceTimer.Stop();
+
+    private void SearchDebounceTimer_Tick(object? sender, EventArgs e)
+    {
+        _searchDebounceTimer.Stop();
+        if (!_suppressFilterEvents)
+            ApplyFilter();
+    }
+
+    internal void DetachEvents()
+    {
+        _viewModel.RecordsChanged -= OnViewModelRecordsChanged;
+        _searchDebounceTimer.Stop();
+        _searchDebounceTimer.Tick -= SearchDebounceTimer_Tick;
+        Loaded -= TransactionsView_Loaded;
+        Unloaded -= TransactionsView_Unloaded;
+    }
 
     public void Refresh() => LoadRecords();
 
@@ -231,6 +261,15 @@ public partial class TransactionsView : UserControl
         ScrollViewer.SetHorizontalScrollBarVisibility(TransactionsGrid, visibility);
     }
 
+    private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (!_suppressFilterEvents && TransactionsGrid is not null)
+        {
+            _searchDebounceTimer.Stop();
+            _searchDebounceTimer.Start();
+        }
+    }
+
     private void ApplyFilter()
     {
         if (TransactionsGrid is null) return;
@@ -257,13 +296,13 @@ public partial class TransactionsView : UserControl
             RecordsChanged?.Invoke();
             if (dialog.ImportedCount > 0)
             {
-                MessageBox.Show(Window.GetWindow(this), $"{dialog.ImportedCount:N0} işlem başarıyla içe aktarıldı.",
+                ThemedMessageDialog.Show(Window.GetWindow(this), $"{dialog.ImportedCount:N0} işlem başarıyla içe aktarıldı.",
                     "CSV İçe Aktar", MessageBoxButton.OK, MessageBoxImage.Information);
             }
         }
         catch (Exception ex)
         {
-            MessageBox.Show(Window.GetWindow(this), $"CSV içe aktarma penceresi açılamadı.\n\n{ex.Message}",
+            ThemedMessageDialog.Show(Window.GetWindow(this), $"CSV içe aktarma penceresi açılamadı.\n\n{ex.Message}",
                 "CSV İçe Aktar", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -272,7 +311,7 @@ public partial class TransactionsView : UserControl
     {
         if (_viewModel.FilteredCount == 0)
         {
-            MessageBox.Show(Window.GetWindow(this), "Dışa aktarılacak işlem bulunmuyor. Önce filtreleri kontrol edin.", "CSV dışa aktarma", MessageBoxButton.OK, MessageBoxImage.Information);
+            ThemedMessageDialog.Show(Window.GetWindow(this), "Dışa aktarılacak işlem bulunmuyor. Önce filtreleri kontrol edin.", "CSV dışa aktarma", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
@@ -291,11 +330,11 @@ public partial class TransactionsView : UserControl
         {
             var exportedCount = _viewModel.FilteredCount;
             _viewModel.ExportFilteredToCsv(dialog.FileName);
-            MessageBox.Show(Window.GetWindow(this), $"{exportedCount:N0} işlem CSV dosyasına aktarıldı.", "Dışa aktarma tamamlandı", MessageBoxButton.OK, MessageBoxImage.Information);
+            ThemedMessageDialog.Show(Window.GetWindow(this), $"{exportedCount:N0} işlem CSV dosyasına aktarıldı.", "Dışa aktarma tamamlandı", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex)
         {
-            MessageBox.Show(Window.GetWindow(this), $"CSV dosyası oluşturulamadı.\n\n{ex.Message}", "Dışa aktarma başarısız", MessageBoxButton.OK, MessageBoxImage.Error);
+            ThemedMessageDialog.Show(Window.GetWindow(this), $"CSV dosyası oluşturulamadı.\n\n{ex.Message}", "Dışa aktarma başarısız", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
     private void EmptyAction_Click(object sender, RoutedEventArgs e)
@@ -391,7 +430,7 @@ public partial class TransactionsView : UserControl
         var category = (BulkCategoryCombo.Text ?? string.Empty).Trim();
         if (string.IsNullOrWhiteSpace(category))
         {
-            MessageBox.Show(Window.GetWindow(this), "Lütfen atanacak kategori adını seçin veya yazın.",
+            ThemedMessageDialog.Show(Window.GetWindow(this), "Lütfen atanacak kategori adını seçin veya yazın.",
                 "Toplu Kategori Atama", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
@@ -401,12 +440,12 @@ public partial class TransactionsView : UserControl
             var updated = _viewModel.BulkAssignCategory(ids, category);
             SyncCategories();
             SyncFromViewModel();
-            MessageBox.Show(Window.GetWindow(this), $"{updated:N0} işlemin kategorisi '{category}' olarak güncellendi.",
+            ThemedMessageDialog.Show(Window.GetWindow(this), $"{updated:N0} işlemin kategorisi '{category}' olarak güncellendi.",
                 "Toplu Kategori Atama", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex)
         {
-            MessageBox.Show(Window.GetWindow(this), $"Toplu kategori ataması başarısız.\n\n{ex.Message}",
+            ThemedMessageDialog.Show(Window.GetWindow(this), $"Toplu kategori ataması başarısız.\n\n{ex.Message}",
                 "Toplu Kategori Atama", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -419,7 +458,7 @@ public partial class TransactionsView : UserControl
         var rawTags = BulkTagsBox.Text?.Trim();
         if (string.IsNullOrWhiteSpace(rawTags))
         {
-            MessageBox.Show(Window.GetWindow(this), "Lütfen eklenecek en az bir #etiket girin.",
+            ThemedMessageDialog.Show(Window.GetWindow(this), "Lütfen eklenecek en az bir #etiket girin.",
                 "Toplu Etiket Ekleme", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
@@ -433,12 +472,12 @@ public partial class TransactionsView : UserControl
             BulkTagsBox.Clear();
             SyncTags();
             SyncFromViewModel();
-            MessageBox.Show(Window.GetWindow(this), $"{updated:N0} işleme etiket(ler) eklendi ({string.Join(" ", tags)}).",
+            ThemedMessageDialog.Show(Window.GetWindow(this), $"{updated:N0} işleme etiket(ler) eklendi ({string.Join(" ", tags)}).",
                 "Toplu Etiket Ekleme", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex)
         {
-            MessageBox.Show(Window.GetWindow(this), $"Toplu etiket ekleme başarısız.\n\n{ex.Message}",
+            ThemedMessageDialog.Show(Window.GetWindow(this), $"Toplu etiket ekleme başarısız.\n\n{ex.Message}",
                 "Toplu Etiket Ekleme", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -449,7 +488,7 @@ public partial class TransactionsView : UserControl
         if (ids.Count == 0) return;
 
         var owner = Window.GetWindow(this);
-        var confirm = MessageBox.Show(
+        var confirm = ThemedMessageDialog.Show(
             owner,
             $"Seçili {ids.Count:N0} işlem kalıcı olarak silinecek (bağlı etiket, bölünmüş satır ve ek belgeler de temizlenir).\n\nDevam etmeden önce otomatik güvenlik yedeği alınır. Devam edilsin mi?",
             "Toplu İşlem Silme",
@@ -463,12 +502,12 @@ public partial class TransactionsView : UserControl
             SyncCategories();
             SyncTags();
             SyncFromViewModel();
-            MessageBox.Show(owner, $"{deleted:N0} işlem başarıyla silindi.",
+            ThemedMessageDialog.Show(owner, $"{deleted:N0} işlem başarıyla silindi.",
                 "Toplu İşlem Silme", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex)
         {
-            MessageBox.Show(owner, $"Toplu silme tamamlanamadı.\n\n{ex.Message}",
+            ThemedMessageDialog.Show(owner, $"Toplu silme tamamlanamadı.\n\n{ex.Message}",
                 "Toplu İşlem Silme", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -487,7 +526,10 @@ public partial class TransactionsView : UserControl
                 _viewModel.AllTransactions.Select(x => x.Category),
                 accounts: _viewModel.LoadEligibleAccounts(),
                 pdfParser: _services.PdfReceiptParserService,
-                customRules: customRules)
+                customRules: customRules,
+                historicalTransactions: _viewModel.AllTransactions,
+                categorySuggestionService: _services.SmartCategorySuggestionService,
+                languageCode: _services.LocalizationService.CurrentLanguageCode)
             {
                 Owner = Window.GetWindow(this)
             };
@@ -503,9 +545,32 @@ public partial class TransactionsView : UserControl
             SyncTags();
             SyncFromViewModel();
             RecordsChanged?.Invoke();
-            MessageBox.Show(Window.GetWindow(this), "İşlem başarıyla kaydedildi.", "Kayıt tamamlandı", MessageBoxButton.OK, MessageBoxImage.Information);
+            ThemedMessageDialog.Show(Window.GetWindow(this), "İşlem başarıyla kaydedildi.", "Kayıt tamamlandı", MessageBoxButton.OK, MessageBoxImage.Information);
         }
-        catch (Exception ex) { MessageBox.Show(Window.GetWindow(this), $"İşlem penceresi açılamadı veya kayıt tamamlanamadı. Veritabanına yazma işlemi yapılmadı.\n\n{ex}", "İşlem başarısız", MessageBoxButton.OK, MessageBoxImage.Error); }
+        catch (Exception ex) { ThemedMessageDialog.Show(Window.GetWindow(this), $"İşlem penceresi açılamadı veya kayıt tamamlanamadı. Veritabanına yazma işlemi yapılmadı.\n\n{ex}", "İşlem başarısız", MessageBoxButton.OK, MessageBoxImage.Error); }
+    }
+
+    private void DuplicateTransaction_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: FinanceTransaction transaction }) return;
+        try
+        {
+            var copy = _viewModel.DuplicateTransaction(transaction.Id, DateTime.Today);
+            SyncCategories();
+            SyncTags();
+            SyncFromViewModel();
+            var match = _viewModel.FilteredTransactions.FirstOrDefault(t => t.Id == copy.Id);
+            if (match is not null)
+            {
+                TransactionsGrid.SelectedItem = match;
+                TransactionsGrid.ScrollIntoView(match);
+            }
+            RecordsChanged?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            ThemedMessageDialog.Show(Window.GetWindow(this), $"İşlem kopyalanamadı.\n\n{ex.Message}", "İşlem Tekrarla", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
 
     private void EditTransaction_Click(object sender, RoutedEventArgs e)
@@ -523,7 +588,8 @@ public partial class TransactionsView : UserControl
                 existingTags,
                 existingAttachments,
                 _viewModel.ResolveAttachmentPath,
-                existingSplits)
+                existingSplits,
+                languageCode: _services.LocalizationService.CurrentLanguageCode)
             {
                 Owner = Window.GetWindow(this)
             };
@@ -542,11 +608,11 @@ public partial class TransactionsView : UserControl
             SyncTags();
             SyncFromViewModel();
             RecordsChanged?.Invoke();
-            MessageBox.Show(Window.GetWindow(this), "İşlem başarıyla güncellendi.", "Düzenleme tamamlandı", MessageBoxButton.OK, MessageBoxImage.Information);
+            ThemedMessageDialog.Show(Window.GetWindow(this), "İşlem başarıyla güncellendi.", "Düzenleme tamamlandı", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex)
         {
-            MessageBox.Show(Window.GetWindow(this), $"İşlem güncellenemedi. Yedekleme tamamlanmadıysa kayıt değiştirilmemiştir.\n\n{ex.Message}", "Düzenleme başarısız", MessageBoxButton.OK, MessageBoxImage.Error);
+            ThemedMessageDialog.Show(Window.GetWindow(this), $"İşlem güncellenemedi. Yedekleme tamamlanmadıysa kayıt değiştirilmemiştir.\n\n{ex.Message}", "Düzenleme başarısız", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -563,11 +629,11 @@ public partial class TransactionsView : UserControl
             SyncCategories();
             SyncTags();
             SyncFromViewModel();
-            MessageBox.Show(owner, "İşlem başarıyla silindi.", "Silme tamamlandı", MessageBoxButton.OK, MessageBoxImage.Information);
+            ThemedMessageDialog.Show(owner, "İşlem başarıyla silindi.", "Silme tamamlandı", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex)
         {
-            MessageBox.Show(owner, $"İşlem silinemedi. Yedekleme tamamlanmadıysa kayıt değiştirilmemiştir.\n\n{ex.Message}", "Silme başarısız", MessageBoxButton.OK, MessageBoxImage.Error);
+            ThemedMessageDialog.Show(owner, $"İşlem silinemedi. Yedekleme tamamlanmadıysa kayıt değiştirilmemiştir.\n\n{ex.Message}", "Silme başarısız", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 }

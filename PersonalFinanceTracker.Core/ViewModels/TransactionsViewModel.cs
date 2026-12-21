@@ -184,12 +184,13 @@ internal sealed class TransactionsViewModel : ObservableObject
         try
         {
             _allTransactions = _services.CreateReadOnlyStore().Load().Transactions;
-            _availableCategories = _allTransactions
+            var dbCategories = _allTransactions
                 .Select(x => x.Category)
-                .Where(x => !string.IsNullOrWhiteSpace(x))
-                .Distinct()
-                .OrderBy(x => x)
-                .ToList();
+                .Where(x => !string.IsNullOrWhiteSpace(x));
+            _availableCategories = DefaultCategoryCatalog.MergeWithCustom(
+                dbCategories,
+                transactionType: null,
+                languageCode: _services.LocalizationService.CurrentLanguageCode).ToList();
 
             var tagStore = _services.CreateTransactionTagStore();
             _tagsByTransaction = tagStore.LoadAllTagsByTransaction();
@@ -223,7 +224,10 @@ internal sealed class TransactionsViewModel : ObservableObject
         {
             _allTransactions = [];
             _filteredTransactions = [];
-            _availableCategories = [];
+            _availableCategories = DefaultCategoryCatalog.MergeWithCustom(
+                null,
+                transactionType: null,
+                languageCode: _services.LocalizationService.CurrentLanguageCode).ToList();
             _availableTags = [];
             _tagsByTransaction = new();
             _splitsByTransaction = new();
@@ -350,6 +354,7 @@ internal sealed class TransactionsViewModel : ObservableObject
         var updated = _services.CreateTransactionTagStore().BulkAddTags(transactionIds, tags);
         if (updated > 0)
         {
+            _services.DataVersion.MarkDirty("tx-bulk-tags");
             Refresh();
             StatusMessage = $"{updated:N0} işleme etiket eklendi.";
             RecordsChanged?.Invoke();
@@ -363,6 +368,7 @@ internal sealed class TransactionsViewModel : ObservableObject
         var deleted = _services.CreateTransactionWriteStore().BulkDelete(transactionIds);
         if (deleted > 0)
         {
+            _services.DataVersion.MarkDirty("tx-bulk-delete");
             Refresh();
             StatusMessage = $"{deleted:N0} işlem silindi.";
             RecordsChanged?.Invoke();
@@ -377,6 +383,7 @@ internal sealed class TransactionsViewModel : ObservableObject
     public void SetTransactionTags(int transactionId, IEnumerable<string> tags)
     {
         _services.CreateTransactionTagStore().SetTagsForTransaction(transactionId, tags);
+        _services.DataVersion.MarkDirty("tx-tags");
         Refresh();
     }
 
@@ -386,6 +393,7 @@ internal sealed class TransactionsViewModel : ObservableObject
     public void SetTransactionSplits(int transactionId, IReadOnlyList<TransactionSplitInput> splits)
     {
         _services.CreateTransactionSplitStore().SetSplits(transactionId, splits);
+        _services.DataVersion.MarkDirty("tx-splits");
         Refresh();
         StatusMessage = splits.Count == 0
             ? "Bölünmüş kategori satırları temizlendi."
@@ -416,16 +424,61 @@ internal sealed class TransactionsViewModel : ObservableObject
     {
         ArgumentNullException.ThrowIfNull(transaction);
         var id = _services.CreateTransactionWriteStore().Add(transaction);
+        _services.DataVersion.MarkDirty("tx-add");
         Refresh();
         StatusMessage = "İşlem başarıyla kaydedildi.";
         RecordsChanged?.Invoke();
         return id;
     }
 
+    public FinanceTransaction DuplicateTransaction(int sourceTransactionId, DateTime? targetDate = null)
+    {
+        var source = _allTransactions.FirstOrDefault(t => t.Id == sourceTransactionId)
+            ?? _services.CreateReadOnlyStore().Load().Transactions.FirstOrDefault(t => t.Id == sourceTransactionId)
+            ?? throw new InvalidOperationException("Kopyalanacak işlem bulunamadı.");
+
+        var copyDate = (targetDate ?? DateTime.Today).Date;
+        var clone = new FinanceTransaction(
+            0,
+            source.Type,
+            source.Description,
+            source.Amount,
+            source.Category,
+            copyDate,
+            source.AccountId);
+
+        var existingTags = _tagsByTransaction.TryGetValue(source.Id, out var cachedTags)
+            ? cachedTags
+            : _services.CreateTransactionTagStore().LoadTagsForTransaction(source.Id);
+        var existingSplits = _splitsByTransaction.TryGetValue(source.Id, out var cachedSplits)
+            ? cachedSplits
+            : _services.CreateTransactionSplitStore().LoadForTransaction(source.Id);
+
+        var newId = _services.CreateTransactionWriteStore().Add(clone);
+        if (existingTags.Count > 0)
+            _services.CreateTransactionTagStore().SetTagsForTransaction(newId, existingTags);
+        if (existingSplits.Count > 0)
+        {
+            var splitInputs = existingSplits
+                .Select(s => new TransactionSplitInput(s.Category, s.Amount))
+                .ToList();
+            _services.CreateTransactionSplitStore().SetSplits(newId, splitInputs);
+        }
+
+        _services.DataVersion.MarkDirty("tx-duplicate");
+        Refresh();
+        var created = _allTransactions.FirstOrDefault(t => t.Id == newId)
+            ?? clone with { Id = newId };
+        StatusMessage = $"İşlem bugünün tarihiyle kopyalandı: {created.Description}";
+        RecordsChanged?.Invoke();
+        return created;
+    }
+
     public void UpdateTransaction(FinanceTransaction transaction)
     {
         ArgumentNullException.ThrowIfNull(transaction);
         _services.CreateTransactionWriteStore().Update(transaction);
+        _services.DataVersion.MarkDirty("tx-update");
         Refresh();
         StatusMessage = "İşlem başarıyla güncellendi.";
         RecordsChanged?.Invoke();
@@ -434,6 +487,7 @@ internal sealed class TransactionsViewModel : ObservableObject
     public void DeleteTransaction(int id)
     {
         _services.CreateTransactionWriteStore().Delete(id);
+        _services.DataVersion.MarkDirty("tx-delete");
         Refresh();
         StatusMessage = "İşlem başarıyla silindi.";
         RecordsChanged?.Invoke();
@@ -464,6 +518,8 @@ internal sealed class TransactionsViewModel : ObservableObject
     {
         ArgumentNullException.ThrowIfNull(rows);
         var inserted = _services.CreateTransactionWriteStore().AddBatch(rows);
+        if (inserted > 0)
+            _services.DataVersion.MarkDirty("tx-import");
         Refresh();
         if (inserted > 0)
         {

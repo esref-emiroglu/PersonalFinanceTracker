@@ -63,5 +63,5 @@ public partial class AccountEntryWindow : Window
     }
 
     private void Cancel_Click(object sender, RoutedEventArgs e) => Close();
-    private void Warn(string text) => MessageBox.Show(this, text, "Bilgileri kontrol edin", MessageBoxButton.OK, MessageBoxImage.Warning);
+    private void Warn(string text) => ThemedMessageDialog.Show(this, text, "Bilgileri kontrol edin", MessageBoxButton.OK, MessageBoxImage.Warning);
 }

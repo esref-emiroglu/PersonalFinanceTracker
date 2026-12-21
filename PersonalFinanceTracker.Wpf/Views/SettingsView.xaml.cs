@@ -228,7 +228,7 @@ public partial class SettingsView : UserControl
         }
         catch (Exception ex)
         {
-            MessageBox.Show(Window.GetWindow(this), $"Tema uygulanamadı.\n\n{ex.Message}",
+            ThemedMessageDialog.Show(Window.GetWindow(this), $"Tema uygulanamadı.\n\n{ex.Message}",
                 "Tema Modu", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -246,7 +246,7 @@ public partial class SettingsView : UserControl
         }
         catch (Exception ex)
         {
-            MessageBox.Show(Window.GetWindow(this), $"Dil değiştirilemedi.\n\n{ex.Message}",
+            ThemedMessageDialog.Show(Window.GetWindow(this), $"Dil değiştirilemedi.\n\n{ex.Message}",
                 "Dil / Language", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -271,7 +271,7 @@ public partial class SettingsView : UserControl
         }
         catch (Exception ex)
         {
-            MessageBox.Show(Window.GetWindow(this), $"Tercihler kaydedilemedi.\n\n{ex.Message}",
+            ThemedMessageDialog.Show(Window.GetWindow(this), $"Tercihler kaydedilemedi.\n\n{ex.Message}",
                 "Ayarlar", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -285,7 +285,7 @@ public partial class SettingsView : UserControl
         }
         catch (Exception ex)
         {
-            MessageBox.Show(Window.GetWindow(this), $"Yedek oluşturulamadı.\n\n{ex.Message}",
+            ThemedMessageDialog.Show(Window.GetWindow(this), $"Yedek oluşturulamadı.\n\n{ex.Message}",
                 "Yedekleme", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -299,7 +299,7 @@ public partial class SettingsView : UserControl
         }
         catch (Exception ex)
         {
-            MessageBox.Show(Window.GetWindow(this), $"Eski yedekler temizlenemedi.\n\n{ex.Message}",
+            ThemedMessageDialog.Show(Window.GetWindow(this), $"Eski yedekler temizlenemedi.\n\n{ex.Message}",
                 "Yedekleme", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -309,7 +309,7 @@ public partial class SettingsView : UserControl
         if (sender is not FrameworkElement { Tag: DatabaseBackupInfo backup })
             return;
 
-        var confirm = MessageBox.Show(
+        var confirm = ThemedMessageDialog.Show(
             Window.GetWindow(this),
             $"Veritabanı '{backup.FileName}' ({backup.CreatedAtDisplay}) yedeğine geri yüklenecek.\n\nMevcut durumunuzun güvenlik yedeği önce otomatik olarak alınacaktır. Devam edilsin mi?",
             "Yedekten Geri Yükle",
@@ -325,7 +325,7 @@ public partial class SettingsView : UserControl
         }
         catch (Exception ex)
         {
-            MessageBox.Show(Window.GetWindow(this), $"Yedekten geri yükleme başarısız oldu.\n\n{ex.Message}",
+            ThemedMessageDialog.Show(Window.GetWindow(this), $"Yedekten geri yükleme başarısız oldu.\n\n{ex.Message}",
                 "Yedekten Geri Yükle", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -347,7 +347,7 @@ public partial class SettingsView : UserControl
         }
         catch (Exception ex)
         {
-            MessageBox.Show(Window.GetWindow(this), $"Kural eklenemedi.\n\n{ex.Message}",
+            ThemedMessageDialog.Show(Window.GetWindow(this), $"Kural eklenemedi.\n\n{ex.Message}",
                 "Kategori Kuralı", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -364,7 +364,7 @@ public partial class SettingsView : UserControl
         }
         catch (Exception ex)
         {
-            MessageBox.Show(Window.GetWindow(this), $"Kural silinemedi.\n\n{ex.Message}",
+            ThemedMessageDialog.Show(Window.GetWindow(this), $"Kural silinemedi.\n\n{ex.Message}",
                 "Kategori Kuralı", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -394,14 +394,14 @@ public partial class SettingsView : UserControl
             StatusText.Text = "Veritabanı AES-256-GCM ile şifrelenip sıkıştırılıyor...";
             var result = await _viewModel.ExportEncryptedBackupAsync(saveDialog.FileName, passwordDialog.EnteredPassword);
             SyncFromViewModel();
-            MessageBox.Show(owner,
+            ThemedMessageDialog.Show(owner,
                 $"Şifreli yedek başarıyla kaydedildi:\n{result.OutputPath}\nBoyut: {result.PackageBytes:N0} bayt (AES-256-GCM · PBKDF2 {result.Iterations:N0})",
                 "Şifreli Dışa Aktarma Tamamlandı", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex)
         {
             SyncFromViewModel();
-            MessageBox.Show(owner, $"Şifreli yedek oluşturulamadı.\n\n{ex.Message}",
+            ThemedMessageDialog.Show(owner, $"Şifreli yedek oluşturulamadı.\n\n{ex.Message}",
                 "Şifreli Dışa Aktarma", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
@@ -432,14 +432,14 @@ public partial class SettingsView : UserControl
             StatusText.Text = "Şifreli yedek doğrulanıyor, çözülüyor ve atomik olarak geri yükleniyor...";
             var result = await _viewModel.ImportEncryptedBackupAsync(openDialog.FileName, passwordDialog.EnteredPassword);
             SyncFromViewModel();
-            MessageBox.Show(owner,
+            ThemedMessageDialog.Show(owner,
                 $"Şifreli yedek başarıyla geri yüklendi:\n{result.PackagePath}\n\nÖnceki durumunuz için otomatik güvenlik yedeği alındı.",
                 "Şifreli Geri Yükleme Tamamlandı", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex)
         {
             SyncFromViewModel();
-            MessageBox.Show(owner, $"Şifreli yedek içe aktarılamadı.\n\n{ex.Message}",
+            ThemedMessageDialog.Show(owner, $"Şifreli yedek içe aktarılamadı.\n\n{ex.Message}",
                 "Şifreli İçe Aktarma", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
@@ -473,7 +473,7 @@ public partial class SettingsView : UserControl
         }
         catch (Exception ex)
         {
-            MessageBox.Show(owner, ex.Message, "Uygulama Kilidi", MessageBoxButton.OK, MessageBoxImage.Error);
+            ThemedMessageDialog.Show(owner, ex.Message, "Uygulama Kilidi", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -490,7 +490,7 @@ public partial class SettingsView : UserControl
         }
         catch (Exception ex)
         {
-            MessageBox.Show(owner, ex.Message, "Uygulama Kilidi", MessageBoxButton.OK, MessageBoxImage.Error);
+            ThemedMessageDialog.Show(owner, ex.Message, "Uygulama Kilidi", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -507,7 +507,7 @@ public partial class SettingsView : UserControl
         }
         catch (Exception ex)
         {
-            MessageBox.Show(Window.GetWindow(this), ex.Message, "Hareketsizlik Kilidi", MessageBoxButton.OK, MessageBoxImage.Error);
+            ThemedMessageDialog.Show(Window.GetWindow(this), ex.Message, "Hareketsizlik Kilidi", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -526,14 +526,14 @@ public partial class SettingsView : UserControl
         }
         catch (Exception ex)
         {
-            MessageBox.Show(Window.GetWindow(this), $"Demo çalışma alanı oluşturulamadı.\n\n{ex.Message}",
+            ThemedMessageDialog.Show(Window.GetWindow(this), $"Demo çalışma alanı oluşturulamadı.\n\n{ex.Message}",
                 "Demo Çalışma Alanı", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
     private void RemoveDemoWorkspace_Click(object sender, RoutedEventArgs e)
     {
-        var confirm = MessageBox.Show(
+        var confirm = ThemedMessageDialog.Show(
             Window.GetWindow(this),
             $"'{DemoWorkspaceSeeder.DemoWorkspaceName}' çalışma alanı ve içindeki tüm örnek kayıtlar silinecek.\n\nKişisel çalışma alanınızdaki veriler kesinlikle korunur. Devam edilsin mi?",
             "Demo Alanını Temizle",
@@ -548,7 +548,7 @@ public partial class SettingsView : UserControl
         }
         catch (Exception ex)
         {
-            MessageBox.Show(Window.GetWindow(this), $"Demo çalışma alanı temizlenemedi.\n\n{ex.Message}",
+            ThemedMessageDialog.Show(Window.GetWindow(this), $"Demo çalışma alanı temizlenemedi.\n\n{ex.Message}",
                 "Demo Çalışma Alanı", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -573,7 +573,7 @@ public partial class SettingsView : UserControl
         }
         catch (Exception ex)
         {
-            MessageBox.Show(Window.GetWindow(this), $"Veritabanı bakımı tamamlanamadı.\n\n{ex.Message}",
+            ThemedMessageDialog.Show(Window.GetWindow(this), $"Veritabanı bakımı tamamlanamadı.\n\n{ex.Message}",
                 "Veritabanı Sağlığı & Bakım", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
@@ -592,13 +592,13 @@ public partial class SettingsView : UserControl
             SyncFromViewModel();
             if (result.Status == UpdateCheckStatus.UpdateAvailable)
             {
-                MessageBox.Show(Window.GetWindow(this), result.Message,
+                ThemedMessageDialog.Show(Window.GetWindow(this), result.Message,
                     "Güncelleme Mevcut", MessageBoxButton.OK, MessageBoxImage.Information);
             }
         }
         catch (Exception ex)
         {
-            MessageBox.Show(Window.GetWindow(this), $"Güncelleme kontrolü başarısız.\n\n{ex.Message}",
+            ThemedMessageDialog.Show(Window.GetWindow(this), $"Güncelleme kontrolü başarısız.\n\n{ex.Message}",
                 "Güncelleme Kontrolü", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         finally

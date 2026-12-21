@@ -77,6 +77,10 @@ internal sealed class CompositeMarketDataProvider : IMarketDataProvider
         return FetchCoreAsync(symbol, assetType, currencyCode, knownRates, historyDays: 1, isIntraday: true, cancellationToken);
     }
 
+    public Task<IReadOnlyDictionary<string, MarketPriceQuote>> FetchTefasBulkQuotesAsync(
+        CancellationToken cancellationToken = default)
+        => _tefas.FetchAllFundQuotesBulkAsync(cancellationToken);
+
     private Task<MarketAssetSnapshot?> FetchCoreAsync(
         string symbol,
         InvestmentAssetType assetType,
@@ -117,7 +121,8 @@ internal sealed class CompositeMarketDataProvider : IMarketDataProvider
                 {
                     if (string.Equals(currency, "TRY", StringComparison.OrdinalIgnoreCase))
                     {
-                        var tefas = await _tefas.FetchFundSnapshotAsync(cleanSymbol, isIntraday ? 90 : historyDays, cancellationToken).ConfigureAwait(false);
+                        var fundWindowDays = isIntraday ? 90 : Math.Max(historyDays, 30);
+                        var tefas = await _tefas.FetchFundSnapshotAsync(cleanSymbol, fundWindowDays, cancellationToken).ConfigureAwait(false);
                         if (tefas is not null && tefas.Quote.Price > 0m)
                             return tefas;
                     }

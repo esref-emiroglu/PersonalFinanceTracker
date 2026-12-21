@@ -119,6 +119,7 @@ public partial class LoansAndDebtsView : UserControl
         {
             SelectedLoanTitleText.Text = "Kredi Seçilmedi";
             SelectedLoanSubtitleText.Text = "Amortisman tablosunu görmek için soldan bir kredi seçin.";
+            EarlyPayoffSimulatorCard.Visibility = Visibility.Collapsed;
             AmortizationGrid.ItemsSource = null;
             AmortizationGrid.Visibility = Visibility.Collapsed;
             AmortizationEmptyText.Visibility = Visibility.Visible;
@@ -129,6 +130,7 @@ public partial class LoansAndDebtsView : UserControl
             return;
         }
 
+        EarlyPayoffSimulatorCard.Visibility = Visibility.Visible;
         AmortizationGrid.Visibility = Visibility.Visible;
         AmortizationEmptyText.Visibility = Visibility.Collapsed;
 
@@ -310,7 +312,7 @@ public partial class LoansAndDebtsView : UserControl
         }
         catch (Exception ex)
         {
-            MessageBox.Show(Window.GetWindow(this), ex.Message, "Kredi Ekle", MessageBoxButton.OK, MessageBoxImage.Warning);
+            ThemedMessageDialog.Show(Window.GetWindow(this), ex.Message, "Kredi Ekle", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -324,7 +326,7 @@ public partial class LoansAndDebtsView : UserControl
         }
         catch (Exception ex)
         {
-            MessageBox.Show(Window.GetWindow(this), ex.Message, "Taksit Ödeme", MessageBoxButton.OK, MessageBoxImage.Warning);
+            ThemedMessageDialog.Show(Window.GetWindow(this), ex.Message, "Taksit Ödeme", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -344,7 +346,7 @@ public partial class LoansAndDebtsView : UserControl
         }
         catch (Exception ex)
         {
-            MessageBox.Show(Window.GetWindow(this), ex.Message, "Erken Kapama Simülasyonu", MessageBoxButton.OK, MessageBoxImage.Warning);
+            ThemedMessageDialog.Show(Window.GetWindow(this), ex.Message, "Erken Kapama Simülasyonu", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -361,14 +363,14 @@ public partial class LoansAndDebtsView : UserControl
         }
         catch (Exception ex)
         {
-            MessageBox.Show(Window.GetWindow(this), ex.Message, "Erken Anapara Ödemesi", MessageBoxButton.OK, MessageBoxImage.Warning);
+            ThemedMessageDialog.Show(Window.GetWindow(this), ex.Message, "Erken Anapara Ödemesi", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
     private void DeleteLoan_Click(object sender, RoutedEventArgs e)
     {
         if (_viewModel.SelectedLoan is not { } selected) return;
-        if (MessageBox.Show(Window.GetWindow(this), $"‘{selected.Loan.Name}’ kredi kaydı silinsin mi?", "Kredi Sil", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+        if (ThemedMessageDialog.Show(Window.GetWindow(this), $"‘{selected.Loan.Name}’ kredi kaydı silinsin mi?", "Kredi Sil", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
             return;
         try
         {
@@ -377,7 +379,7 @@ public partial class LoansAndDebtsView : UserControl
         }
         catch (Exception ex)
         {
-            MessageBox.Show(Window.GetWindow(this), ex.Message, "Kredi Sil", MessageBoxButton.OK, MessageBoxImage.Warning);
+            ThemedMessageDialog.Show(Window.GetWindow(this), ex.Message, "Kredi Sil", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -408,7 +410,7 @@ public partial class LoansAndDebtsView : UserControl
         }
         catch (Exception ex)
         {
-            MessageBox.Show(Window.GetWindow(this), ex.Message, "Borç / Alacak Ekle", MessageBoxButton.OK, MessageBoxImage.Warning);
+            ThemedMessageDialog.Show(Window.GetWindow(this), ex.Message, "Borç / Alacak Ekle", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -428,14 +430,14 @@ public partial class LoansAndDebtsView : UserControl
         }
         catch (Exception ex)
         {
-            MessageBox.Show(Window.GetWindow(this), ex.Message, "Tahsilat / Ödeme", MessageBoxButton.OK, MessageBoxImage.Warning);
+            ThemedMessageDialog.Show(Window.GetWindow(this), ex.Message, "Tahsilat / Ödeme", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
     private void DeleteDebt_Click(object sender, RoutedEventArgs e)
     {
         if (_viewModel.SelectedDebt is not { } selected) return;
-        if (MessageBox.Show(Window.GetWindow(this), $"‘{selected.Counterparty}’ kaydı silinsin mi?", "Kayıt Sil", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+        if (ThemedMessageDialog.Show(Window.GetWindow(this), $"‘{selected.Counterparty}’ kaydı silinsin mi?", "Kayıt Sil", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
             return;
         try
         {
@@ -444,7 +446,7 @@ public partial class LoansAndDebtsView : UserControl
         }
         catch (Exception ex)
         {
-            MessageBox.Show(Window.GetWindow(this), ex.Message, "Kayıt Sil", MessageBoxButton.OK, MessageBoxImage.Warning);
+            ThemedMessageDialog.Show(Window.GetWindow(this), ex.Message, "Kayıt Sil", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 

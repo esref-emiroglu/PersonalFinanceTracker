@@ -154,6 +154,27 @@ internal sealed class RecurringPlansViewModel : ObservableObject
         }
     }
 
+    public IReadOnlyList<string> LoadCustomCategories()
+    {
+        var custom = new List<string>();
+        custom.AddRange(_plans.Select(p => p.Plan.Category).Where(c => !string.IsNullOrWhiteSpace(c)));
+        try
+        {
+            custom.AddRange(_services.CreateReadOnlyStore().LoadBudgetCategories());
+        }
+        catch
+        {
+            // Keep UI resilient if DB is not yet created on first run
+        }
+        return custom.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    public IReadOnlyList<string> LoadCategories(string? transactionType = null) =>
+        DefaultCategoryCatalog.MergeWithCustom(
+            LoadCustomCategories(),
+            transactionType,
+            _services.LocalizationService.CurrentLanguageCode);
+
     public int CreatePlan(RecurringPlanInput input)
     {
         ArgumentNullException.ThrowIfNull(input);

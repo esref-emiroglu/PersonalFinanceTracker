@@ -2,7 +2,7 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:PersonalFinanceTracker.Wpf"
-             Background="{DynamicResource Theme.Background}" Foreground="{DynamicResource Theme.Text}"
+             Background="Transparent" Foreground="{DynamicResource Theme.Text}"
              FontFamily="Segoe UI Variable Display, Segoe UI" UseLayoutRounding="True" SnapsToDevicePixels="True">
     <UserControl.Resources>
         <local:PrivacyAmountMultiConverter x:Key="PrivacyAmountConverter"/>
@@ -105,16 +105,16 @@
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <StackPanel>
                     <TextBlock Text="{DynamicResource Str.Accounts.Title}" Style="{StaticResource Fintech.PageTitle}"/>
-                    <TextBlock Text="Nakit, banka ve kredi kartlarınız tek bir finansal merkezde." Foreground="{DynamicResource Theme.TextSecondary}" FontSize="12.5" Margin="0,4,0,0"/>
+                    <TextBlock Text="{DynamicResource Str.Accounts.Subtitle}" Foreground="{DynamicResource Theme.TextSecondary}" FontSize="12.5" Margin="0,4,0,0"/>
                 </StackPanel>
                 <WrapPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
-                    <Button x:Name="MovementHistoryButton" Content="Hareketler" Style="{StaticResource Fintech.SecondaryButton}" Margin="0,0,8,0" Click="MovementHistory_Click" AutomationProperties.Name="Hesap hareket geçmişi"/>
-                    <Button x:Name="CardPaymentButton" Content="Kart borcu öde" Style="{StaticResource Fintech.SecondaryButton}" Margin="0,0,8,0" Click="CardPayment_Click"/>
-                    <Button x:Name="TransferButton" Content="Para transferi" Style="{StaticResource Fintech.SecondaryButton}" Margin="0,0,8,0" Click="Transfer_Click"/>
+                    <Button x:Name="MovementHistoryButton" Content="{DynamicResource Str.Accounts.MovementsBtn}" Style="{StaticResource Fintech.SecondaryButton}" Margin="0,0,8,0" Click="MovementHistory_Click" AutomationProperties.Name="Hesap hareket geçmişi"/>
+                    <Button x:Name="CardPaymentButton" Content="{DynamicResource Str.Accounts.PayCardBtn}" Style="{StaticResource Fintech.SecondaryButton}" Margin="0,0,8,0" Click="CardPayment_Click"/>
+                    <Button x:Name="TransferButton" Content="{DynamicResource Str.Accounts.TransferBtn}" Style="{StaticResource Fintech.SecondaryButton}" Margin="0,0,8,0" Click="Transfer_Click"/>
                     <Button x:Name="NewAccountButton" Style="{StaticResource Fintech.PrimaryButton}" Click="NewAccount_Click" AutomationProperties.Name="Yeni hesap ekle">
                         <StackPanel Orientation="Horizontal">
                             <Viewbox Width="13" Height="13" Margin="0,0,7,0"><Canvas Width="24" Height="24"><Path Data="{StaticResource Icon.Plus}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Canvas></Viewbox>
-                            <TextBlock Text="Yeni hesap" VerticalAlignment="Center"/>
+                            <TextBlock Text="{DynamicResource Str.Accounts.NewBtn}" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
                 </WrapPanel>
@@ -122,53 +122,85 @@
 
             <TextBlock x:Name="SchemaNotice" Grid.Row="1" Visibility="Collapsed" Text="Hesap yönetimi için şema 2 gerekir. Uygulama veritabanınızı kendiliğinden yükseltmez." Foreground="{DynamicResource Theme.Expense}" TextWrapping="Wrap" Margin="7,0,7,12"/>
 
-            <Grid Grid.Row="2" Margin="0,0,0,12">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="1.4*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="1.1*"/></Grid.ColumnDefinitions>
-                <Border Grid.Column="0" Style="{StaticResource Fintech.KpiCard}" Margin="6" Padding="17,15">
+            <!-- 4 Spaced Glass KPI Cards -->
+            <Grid Grid.Row="2" Margin="6,0,6,14">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.25*"/>
+                    <ColumnDefinition Width="12"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="12"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="12"/>
+                    <ColumnDefinition Width="1.05*"/>
+                </Grid.ColumnDefinitions>
+                <Border Grid.Column="0" Style="{StaticResource Fintech.KpiCard}" Tag="CascadeItem" Padding="18,14">
                     <Grid>
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <Border Width="30" Height="30" CornerRadius="6" Background="{DynamicResource Theme.IncomeSurface}">
-                            <Viewbox Width="14" Height="14"><Canvas Width="24" Height="24"><Path Data="{StaticResource Icon.ArrowUpRight}" Stroke="{DynamicResource Theme.Success}" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Canvas></Viewbox>
-                        </Border>
-                        <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
-                            <TextBlock Text="NAKİT VE BANKA" Style="{StaticResource Fintech.StatLabel}"/>
-                            <TextBlock x:Name="AssetsTotal" Text="—" FontSize="20" FontWeight="SemiBold" Margin="0,4,0,0" Typography.NumeralAlignment="Tabular"/>
+                        <Rectangle Height="1.5" VerticalAlignment="Top" Margin="-6,-14,-6,0" Fill="{DynamicResource Theme.CardTopSheen}" IsHitTestVisible="False"/>
+                        <StackPanel VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                <Border Width="26" Height="26" CornerRadius="7" Background="{DynamicResource Theme.IncomeSurface}" BorderBrush="{DynamicResource Theme.PillBorder}" BorderThickness="1" Margin="0,0,8,0">
+                                    <Viewbox Width="12" Height="12"><Canvas Width="24" Height="24"><Path Data="{StaticResource Icon.ArrowUpRight}" Stroke="{DynamicResource Theme.Success}" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Canvas></Viewbox>
+                                </Border>
+                                <TextBlock Text="{DynamicResource Str.Accounts.KpiCashBank}" Style="{StaticResource Fintech.StatLabel}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <TextBlock x:Name="AssetsTotal" Text="—" FontSize="20" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
                     </Grid>
                 </Border>
-                <Border Grid.Column="1" Style="{StaticResource Fintech.KpiCard}" Margin="6" Padding="17,15">
-                    <StackPanel>
-                        <TextBlock Text="KART BORCU · TRY" Style="{StaticResource Fintech.StatLabel}"/>
-                        <TextBlock x:Name="DebtTotal" Text="—" Foreground="{DynamicResource Theme.Expense}" FontSize="20" FontWeight="SemiBold" Margin="0,6,0,0" Typography.NumeralAlignment="Tabular"/>
-                        <TextBlock Text="Varlık bakiyesine eklenmez" Foreground="{DynamicResource Theme.TextMuted}" FontSize="9.5" Margin="0,3,0,0"/>
-                    </StackPanel>
+                <Border Grid.Column="2" Style="{StaticResource Fintech.KpiCard}" Tag="CascadeItem" Padding="18,14">
+                    <Grid>
+                        <Rectangle Height="1.5" VerticalAlignment="Top" Margin="-6,-14,-6,0" Fill="{DynamicResource Theme.CardTopSheen}" IsHitTestVisible="False"/>
+                        <StackPanel VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                <Border Width="26" Height="26" CornerRadius="7" Background="{DynamicResource Theme.ExpenseSurface}" BorderBrush="{DynamicResource Theme.PillBorder}" BorderThickness="1" Margin="0,0,8,0">
+                                    <Viewbox Width="12" Height="12"><Canvas Width="24" Height="24"><Path Data="{StaticResource Icon.CreditCard}" Stroke="{DynamicResource Theme.Expense}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Canvas></Viewbox>
+                                </Border>
+                                <TextBlock Text="{DynamicResource Str.Accounts.KpiCardDebt}" Style="{StaticResource Fintech.StatLabel}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <TextBlock x:Name="DebtTotal" Text="—" Foreground="{DynamicResource Theme.Expense}" FontSize="20" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                    </Grid>
                 </Border>
-                <Border Grid.Column="2" Style="{StaticResource Fintech.KpiCard}" Margin="6" Padding="17,15">
-                    <StackPanel>
-                        <TextBlock Text="AKTİF HESAP" Style="{StaticResource Fintech.StatLabel}"/>
-                        <TextBlock x:Name="AccountCount" Text="0" FontSize="20" FontWeight="SemiBold" Margin="0,6,0,0" Typography.NumeralAlignment="Tabular"/>
-                        <TextBlock Text="Seçili çalışma alanı" Foreground="{DynamicResource Theme.TextMuted}" FontSize="9.5" Margin="0,3,0,0"/>
-                    </StackPanel>
+                <Border Grid.Column="4" Style="{StaticResource Fintech.KpiCard}" Tag="CascadeItem" Padding="18,14">
+                    <Grid>
+                        <Rectangle Height="1.5" VerticalAlignment="Top" Margin="-6,-14,-6,0" Fill="{DynamicResource Theme.CardTopSheen}" IsHitTestVisible="False"/>
+                        <StackPanel VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                <Border Width="26" Height="26" CornerRadius="7" Background="{DynamicResource Theme.AccentSurface}" BorderBrush="{DynamicResource Theme.PillBorder}" BorderThickness="1" Margin="0,0,8,0">
+                                    <Viewbox Width="12" Height="12"><Canvas Width="24" Height="24"><Path Data="{StaticResource Icon.Accounts}" Stroke="{DynamicResource Theme.AccentHover}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Canvas></Viewbox>
+                                </Border>
+                                <TextBlock Text="{DynamicResource Str.Accounts.KpiActive}" Style="{StaticResource Fintech.StatLabel}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <TextBlock x:Name="AccountCount" Text="0" FontSize="20" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"/>
+                        </StackPanel>
+                    </Grid>
                 </Border>
-                <Border Grid.Column="3" Style="{StaticResource Fintech.KpiCard}" Margin="6" Padding="17,15">
-                    <StackPanel>
-                        <TextBlock Text="PARA BİRİMLERİ" Style="{StaticResource Fintech.StatLabel}"/>
-                        <TextBlock x:Name="CurrencyInfo" Text="—" FontSize="15" FontWeight="SemiBold" Margin="0,8,0,0" TextTrimming="CharacterEllipsis" ToolTip="Dövizler dönüştürülmeden ayrı tutulur."/>
-                        <TextBlock Text="Dönüştürme yapılmaz" Foreground="{DynamicResource Theme.TextMuted}" FontSize="9.5" Margin="0,3,0,0"/>
-                    </StackPanel>
+                <Border Grid.Column="6" Style="{StaticResource Fintech.KpiCard}" Tag="CascadeItem" Padding="18,14">
+                    <Grid>
+                        <Rectangle Height="1.5" VerticalAlignment="Top" Margin="-6,-14,-6,0" Fill="{DynamicResource Theme.CardTopSheen}" IsHitTestVisible="False"/>
+                        <StackPanel VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                <Border Width="26" Height="26" CornerRadius="7" Background="{DynamicResource Theme.InfoSurface}" BorderBrush="{DynamicResource Theme.PillBorder}" BorderThickness="1" Margin="0,0,8,0">
+                                    <Viewbox Width="12" Height="12"><Canvas Width="24" Height="24"><Path Data="{StaticResource Icon.Bank}" Stroke="{DynamicResource Theme.Info}" StrokeThickness="1.9" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Canvas></Viewbox>
+                                </Border>
+                                <TextBlock Text="{DynamicResource Str.Accounts.KpiCurrencies}" Style="{StaticResource Fintech.StatLabel}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <TextBlock x:Name="CurrencyInfo" Text="—" FontSize="15.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="Dövizler dönüştürülmeden ayrı tutulur."/>
+                        </StackPanel>
+                    </Grid>
                 </Border>
             </Grid>
 
             <Grid Grid.Row="3" Margin="6,0,6,11">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <StackPanel>
-                    <TextBlock Text="Hesap vitrini" Foreground="{DynamicResource Theme.TextPrimary}" FontSize="16" FontWeight="SemiBold"/>
-                    <TextBlock Text="Bir hesabı seçerek bakiyesini ve hareketlerini inceleyin." Foreground="{DynamicResource Theme.TextMuted}" FontSize="11.5" Margin="0,3,0,0"/>
+                    <TextBlock Text="{DynamicResource Str.Accounts.ShowcaseTitle}" Foreground="{DynamicResource Theme.TextPrimary}" FontSize="16" FontWeight="SemiBold"/>
+                    <TextBlock Text="{DynamicResource Str.Accounts.ShowcaseSub}" Foreground="{DynamicResource Theme.TextMuted}" FontSize="11.5" Margin="0,3,0,0"/>
                 </StackPanel>
                 <ComboBox Grid.Column="1" x:Name="TypeFilter" Style="{StaticResource Fintech.ComboBox}" Width="160" Height="38" Margin="8,0,0,0" SelectionChanged="Filter_Changed" AutomationProperties.Name="Hesap türüne göre filtrele">
                     <ComboBoxItem Content="Tüm türler" IsSelected="True"/><ComboBoxItem Content="Nakit"/><ComboBoxItem Content="Banka Hesabı"/><ComboBoxItem Content="Kredi Kartı"/>
                 </ComboBox>
-                <CheckBox Grid.Column="2" x:Name="ArchivedToggle" Content="Arşiv" Foreground="{DynamicResource Theme.TextSecondary}" VerticalAlignment="Center" Margin="14,0,0,0" Checked="Filter_Changed" Unchecked="Filter_Changed"/>
+                <CheckBox Grid.Column="2" x:Name="ArchivedToggle" Content="{DynamicResource Str.Accounts.ArchivedCheck}" Foreground="{DynamicResource Theme.TextSecondary}" VerticalAlignment="Center" Margin="14,0,0,0" Checked="Filter_Changed" Unchecked="Filter_Changed"/>
             </Grid>
 
             <Grid x:Name="AccountsMainGrid" Grid.Row="4" SizeChanged="AccountsMainGrid_SizeChanged" Margin="0,0,0,10">
@@ -180,10 +212,10 @@
                         <Grid DockPanel.Dock="Top" Margin="2,0,2,12">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="Hesaplarım" Foreground="{DynamicResource Theme.TextPrimary}" FontSize="15" FontWeight="SemiBold"/>
+                                <TextBlock Text="{DynamicResource Str.Accounts.ListTitle}" Foreground="{DynamicResource Theme.TextPrimary}" FontSize="15" FontWeight="SemiBold"/>
                                 <TextBlock x:Name="VisibleAccountCount" Text="0 hesap" Foreground="{DynamicResource Theme.TextMuted}" FontSize="11" Margin="10,4,0,0"/>
                             </StackPanel>
-                            <TextBlock Grid.Column="1" Text="SEÇİMİNİZ" Foreground="{DynamicResource Theme.TextMuted}" FontSize="9.5" FontWeight="Bold" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="1" Text="{DynamicResource Str.Accounts.SelectHint}" Foreground="{DynamicResource Theme.TextMuted}" FontSize="9.5" FontWeight="Bold" VerticalAlignment="Center"/>
                         </Grid>
                         <Grid>
                             <ItemsControl x:Name="AccountsList" ItemTemplate="{StaticResource AccountCard}" SizeChanged="AccountsList_SizeChanged">
@@ -191,8 +223,9 @@
                             </ItemsControl>
                             <Border x:Name="EmptyPanel" Background="{DynamicResource Theme.InnerPanelBg}" BorderBrush="{DynamicResource Theme.InnerPanelBorder}" BorderThickness="1" CornerRadius="8" Padding="24" Visibility="Collapsed">
                                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <TextBlock x:Name="EmptyTitle" Text="Henüz hesap yok" FontSize="14.5" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-                                    <TextBlock x:Name="EmptyDescription" Text="Bir hesap oluşturarak finansal görünümünüzü başlatın." Foreground="{DynamicResource Theme.TextMuted}" FontSize="11.5" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="320" Margin="0,4,0,0"/>
+                                    <TextBlock x:Name="EmptyTitle" Text="{DynamicResource Str.Accounts.EmptyTitle}" FontSize="14.5" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                                    <TextBlock x:Name="EmptyDescription" Text="{DynamicResource Str.Accounts.EmptyDesc}" Foreground="{DynamicResource Theme.TextMuted}" FontSize="11.5" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="320" Margin="0,4,0,0"/>
+                                    <Button x:Name="EmptyAddAccountButton" Content="{DynamicResource Str.Accounts.EmptyBtn}" Style="{StaticResource Fintech.SecondaryButton}" MinHeight="32" Height="32" Padding="14,4" FontSize="11.5" Margin="0,12,0,0" HorizontalAlignment="Center" Click="NewAccount_Click"/>
                                 </StackPanel>
                             </Border>
                         </Grid>
@@ -203,7 +236,7 @@
                     <Grid>
                         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                         <StackPanel>
-                            <TextBlock Text="HESAP DETAYLARI" Foreground="{DynamicResource Theme.TextMuted}" FontSize="9.5" FontWeight="Bold"/>
+                            <TextBlock Text="{DynamicResource Str.Accounts.DetailHeader}" Foreground="{DynamicResource Theme.TextMuted}" FontSize="9.5" FontWeight="Bold"/>
                             <TextBlock x:Name="DetailAccountName" Text="—" Foreground="{DynamicResource Theme.TextPrimary}" FontSize="20" FontWeight="Bold" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
                             <TextBlock x:Name="DetailAccountType" Text="—" Foreground="{DynamicResource Theme.TextSecondary}" FontSize="11.5" Margin="0,3,0,0"/>
                         </StackPanel>
@@ -246,11 +279,11 @@
 
                 <Border x:Name="DetailEmptyPanel" Grid.Column="1" Style="{StaticResource Fintech.Card}" Margin="6" Padding="28" Visibility="Visible">
                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="250">
-                        <Border Width="48" Height="48" CornerRadius="14" Background="#1D1B38" BorderBrush="#2F2B5C" BorderThickness="1" HorizontalAlignment="Center">
+                        <Border Width="48" Height="48" CornerRadius="14" Background="{DynamicResource Theme.InnerPanelBg}" BorderBrush="{DynamicResource Theme.InnerPanelBorder}" BorderThickness="1" HorizontalAlignment="Center">
                             <Viewbox Width="22" Height="22"><Canvas Width="24" Height="24"><Path Data="{StaticResource Icon.Accounts}" Stroke="{DynamicResource Theme.AccentHover}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Canvas></Viewbox>
                         </Border>
-                        <TextBlock Text="Bir hesap seçin" Foreground="{DynamicResource Theme.TextPrimary}" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,12,0,4"/>
-                        <TextBlock Text="Bakiye bileşenlerini, kredi limitini ve bu hesaba bağlı son hareketleri burada görebilirsiniz." Foreground="{DynamicResource Theme.TextMuted}" FontSize="11.5" TextWrapping="Wrap" TextAlignment="Center"/>
+                        <TextBlock Text="{DynamicResource Str.Accounts.DetailSelectTitle}" Foreground="{DynamicResource Theme.TextPrimary}" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,12,0,4"/>
+                        <TextBlock Text="{DynamicResource Str.Accounts.DetailSelectDesc}" Foreground="{DynamicResource Theme.TextMuted}" FontSize="11.5" TextWrapping="Wrap" TextAlignment="Center"/>
                     </StackPanel>
                 </Border>
             </Grid>
