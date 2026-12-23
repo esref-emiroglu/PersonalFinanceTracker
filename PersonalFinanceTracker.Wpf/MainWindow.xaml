@@ -230,7 +230,10 @@
         </Grid.ColumnDefinitions>
 
         <!-- Shared Silky Bokeh Aurora Backdrop (Dark Mode Only; BitmapCache + BlurEffect ONLY on soft radial color washes) -->
-        <Grid x:Name="AuroraBackdrop" Grid.ColumnSpan="2" IsHitTestVisible="False" Panel.ZIndex="-1" ClipToBounds="True" CacheMode="BitmapCache">
+        <Grid x:Name="AuroraBackdrop" Grid.ColumnSpan="2" IsHitTestVisible="False" Panel.ZIndex="-1" ClipToBounds="True">
+            <Grid.CacheMode>
+                <BitmapCache RenderAtScale="0.5" EnableClearType="False"/>
+            </Grid.CacheMode>
             <Grid.Effect>
                 <BlurEffect Radius="60" RenderingBias="Performance"/>
             </Grid.Effect>

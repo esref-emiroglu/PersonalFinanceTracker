@@ -793,7 +793,7 @@
 
                                 <ScrollViewer x:Name="MyWatchlistPanel" Height="476" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="Collapsed">
                                     <StackPanel>
-                                        <ListBox x:Name="WatchlistBox" Background="Transparent" BorderThickness="0" Padding="0" ItemTemplate="{StaticResource TerminalAssetRowTemplate}" SelectionChanged="WatchlistBox_SelectionChanged" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                        <ListBox x:Name="WatchlistBox" Background="Transparent" BorderThickness="0" Padding="0" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" ItemTemplate="{StaticResource TerminalAssetRowTemplate}" SelectionChanged="WatchlistBox_SelectionChanged" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                                             <ListBox.ItemContainerStyle>
                                                 <Style TargetType="ListBoxItem">
                                                     <Setter Property="Padding" Value="0"/>
@@ -807,7 +807,7 @@
 
                                         <Border x:Name="TerminalPortfolioDivider" Height="1" Background="{DynamicResource Theme.BorderSubtle}" Margin="0,10,0,8"/>
                                         <TextBlock x:Name="TerminalPortfolioHeaderText" Text="{DynamicResource Str.Investments.PortfolioListHeader}" Foreground="{DynamicResource Theme.TextMuted}" FontSize="10" FontWeight="Bold" Margin="2,0,0,6"/>
-                                        <ListBox x:Name="TerminalPortfolioBox" Background="Transparent" BorderThickness="0" Padding="0" ItemTemplate="{StaticResource TerminalAssetRowTemplate}" SelectionChanged="TerminalPortfolioBox_SelectionChanged" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                        <ListBox x:Name="TerminalPortfolioBox" Background="Transparent" BorderThickness="0" Padding="0" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" ItemTemplate="{StaticResource TerminalAssetRowTemplate}" SelectionChanged="TerminalPortfolioBox_SelectionChanged" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                                             <ListBox.ItemContainerStyle>
                                                 <Style TargetType="ListBoxItem">
                                                     <Setter Property="Padding" Value="0"/>
@@ -959,8 +959,8 @@
 
     <!-- Layer 1: Right Slide-Over Asset Detail & Price Fluctuation Drawer -->
     <Grid x:Name="AssetDetailDrawerOverlay" Panel.ZIndex="50" Visibility="Collapsed">
-        <Border Background="#B803060E" MouseLeftButtonUp="CloseAssetDrawer_BackdropClick"/>
-        <Border HorizontalAlignment="Right" Width="540" MaxWidth="560" Background="{DynamicResource Theme.DialogBg}" BorderBrush="{DynamicResource Theme.CardGlassBorder}" BorderThickness="1,0,0,0" Padding="24,20">
+        <Border Background="{DynamicResource Theme.ModalBackdrop}" MouseLeftButtonUp="CloseAssetDrawer_BackdropClick"/>
+        <Border HorizontalAlignment="Right" Width="540" MaxWidth="560" CornerRadius="14,0,0,14" Background="{DynamicResource Theme.DialogBg}" BorderBrush="{DynamicResource Theme.CardGlassBorder}" BorderThickness="1,0,0,0" Padding="24,20">
             <DockPanel>
                 <!-- Drawer Header -->
                 <Grid DockPanel.Dock="Top" Margin="0,0,0,14">

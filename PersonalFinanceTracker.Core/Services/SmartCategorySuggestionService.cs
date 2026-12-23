@@ -49,6 +49,7 @@ internal sealed class SmartCategorySuggestionService
         new(["kredi", "taksit", "borc", "loan"], "Kredi & Borç", "Loans & Debt", "Gider"),
         new(["ucak", "otel", "tatil", "thy", "pegasus", "seyahat", "bilet", "hotel", "flight"], "Seyahat", "Travel", "Gider"),
         new(["kuafor", "berber", "kozmetik", "bakim", "spor salonu", "gym"], "Kişisel Bakım", "Personal Care", "Gider"),
+        new(["yillik kart ucreti", "kart aidati", "kart ucreti", "bsmv", "kkdf", "hesap isletim", "eft ucreti", "havale ucreti", "banka ucreti", "komisyon", "annual card fee", "bank fee"], "Banka Ücretleri", "Bank Fees", "Gider"),
         new(["giyim", "kiyafet", "ayakkabi", "alisveris", "trendyol", "hepsiburada", "amazon", "shopping"], "Alışveriş", "Shopping", "Gider")
     ];
 

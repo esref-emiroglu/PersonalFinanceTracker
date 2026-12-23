@@ -138,7 +138,7 @@
                                 </TextBlock>
                             </Grid>
                             <Border x:Name="ModalSearchResultsPanel" Visibility="Collapsed" Margin="0,0,0,6" Background="{DynamicResource Theme.InnerPanelBg}" BorderBrush="{DynamicResource Theme.ChartToggleActiveBorder}" BorderThickness="1" CornerRadius="7" Padding="3">
-                                <ListBox x:Name="ModalSearchResultsList" MaxHeight="135" Background="Transparent" BorderThickness="0" Padding="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="ModalSearchResultsList_SelectionChanged">
+                                <ListBox x:Name="ModalSearchResultsList" MaxHeight="135" Background="Transparent" BorderThickness="0" Padding="0" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="ModalSearchResultsList_SelectionChanged">
                                     <ListBox.ItemContainerStyle>
                                         <Style TargetType="ListBoxItem">
                                             <Setter Property="Padding" Value="0"/>
@@ -299,7 +299,7 @@
 
             <!-- Action Buttons -->
             <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
-                <Button x:Name="CancelButton" Content="Vazgeç" Style="{StaticResource Fintech.SecondaryButton}" MinHeight="38" Height="38" Click="Cancel_Click"/>
+                <Button x:Name="CancelButton" Content="Vazgeç" Style="{StaticResource Fintech.SecondaryButton}" MinHeight="38" Height="38" IsCancel="True" Click="Cancel_Click"/>
                 <Button x:Name="SaveButton" Content="Varlığı Kaydet" Style="{StaticResource Fintech.PrimaryButton}" MinHeight="38" Height="38" Margin="10,0,0,0" Click="Save_Click"/>
             </StackPanel>
         </Grid>

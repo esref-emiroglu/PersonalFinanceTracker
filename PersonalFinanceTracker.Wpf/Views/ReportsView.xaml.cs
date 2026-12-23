@@ -17,6 +17,10 @@ public partial class ReportsView : UserControl
     private readonly IFinanceServices _services;
     private readonly ReportsViewModel _viewModel;
     private bool _simulatorReady;
+    private int _monthlySummaryYear = DateTime.Today.Year;
+    private int _monthlySummaryMonth = DateTime.Today.Month;
+    private bool _monthlyPaceWeekly;
+    private MonthlyStatementSummary? _lastMonthlySummary;
 
     public ReportsView() : this(FinanceServiceContainer.CreateDefault()) { }
 
@@ -34,6 +38,8 @@ public partial class ReportsView : UserControl
         _simulatorReady = true;
         Loaded += ReportsView_Loaded;
         Unloaded += ReportsView_Unloaded;
+        _services.AppSecurityService.PrivacyModeChanged += OnMonthlyPrivacyChanged;
+        LocalizationManager.LanguageChanged += OnLanguageChanged;
         RefreshReport();
     }
 
@@ -49,8 +55,22 @@ public partial class ReportsView : UserControl
     internal void DetachEvents()
     {
         ThemeManager.ThemeChanged -= OnThemeChanged;
+        _services.AppSecurityService.PrivacyModeChanged -= OnMonthlyPrivacyChanged;
+        LocalizationManager.LanguageChanged -= OnLanguageChanged;
         Loaded -= ReportsView_Loaded;
         Unloaded -= ReportsView_Unloaded;
+    }
+
+    private void OnMonthlyPrivacyChanged()
+    {
+        MotionHelper.StopActiveAnimations(ReportsMonthlyPanel);
+        RenderMonthlySummary();
+    }
+
+    private void OnLanguageChanged(object? sender, string _)
+    {
+        if (ReportsMonthlyPanel?.Visibility == Visibility.Visible)
+            RenderMonthlySummary();
     }
 
     private void OnThemeChanged(object? sender, EventArgs e)
@@ -58,6 +78,8 @@ public partial class ReportsView : UserControl
         UpdateForecastChartTabStyles();
         DrawMonthlyChart();
         DrawForecastChart();
+        if (ReportsMonthlyPanel?.Visibility == Visibility.Visible)
+            RenderMonthlySummary();
     }
 
     public void Refresh() => RefreshReport();
@@ -385,27 +407,49 @@ public partial class ReportsView : UserControl
 
     private void ReportsConsolidatedTab_Click(object sender, RoutedEventArgs e) => SelectReportsSubTab(2);
 
+    private void ReportsMonthlyTab_Click(object sender, RoutedEventArgs e) => SelectReportsSubTab(3);
+
+    internal void SwitchToMonthlySummaryTab(int? year = null, int? month = null)
+    {
+        if (year.HasValue && month is >= 1 and <= 12)
+        {
+            _monthlySummaryYear = year.Value;
+            _monthlySummaryMonth = month.Value;
+        }
+        SelectReportsSubTab(3);
+    }
+
     internal void SelectReportsSubTab(int index)
     {
         ReportsCashflowTabButton.Tag = index == 0 ? "Active" : null;
         ReportsProjectionTabButton.Tag = index == 1 ? "Active" : null;
         ReportsConsolidatedTabButton.Tag = index == 2 ? "Active" : null;
+        if (ReportsMonthlyTabButton is not null)
+            ReportsMonthlyTabButton.Tag = index == 3 ? "Active" : null;
 
         ReportsCashflowPanel.Visibility = index == 0 ? Visibility.Visible : Visibility.Collapsed;
         ReportsProjectionPanel.Visibility = index == 1 ? Visibility.Visible : Visibility.Collapsed;
         ReportsConsolidatedPanel.Visibility = index == 2 ? Visibility.Visible : Visibility.Collapsed;
+        if (ReportsMonthlyPanel is not null)
+            ReportsMonthlyPanel.Visibility = index == 3 ? Visibility.Visible : Visibility.Collapsed;
+
+        if (index == 3)
+            RenderMonthlySummary();
 
         UpdateLayout();
         if (index == 0) DrawMonthlyChart();
         else if (index == 1) DrawForecastChart();
+        else if (index == 3) DrawMonthlyPaceChart();
 
-        UIElement activeSubPanel = index switch
+        UIElement? activeSubPanel = index switch
         {
             1 => ReportsProjectionPanel,
             2 => ReportsConsolidatedPanel,
+            3 => ReportsMonthlyPanel,
             _ => ReportsCashflowPanel
         };
-        MotionHelper.PlayTabEntrance(activeSubPanel, _services.AppSecurityService.IsPrivacyModeEnabled, $"reports-sub-{index}");
+        if (activeSubPanel is not null)
+            MotionHelper.PlayTabEntrance(activeSubPanel, _services.AppSecurityService.IsPrivacyModeEnabled, $"reports-sub-{index}");
     }
 
     private void NetWorthTrendTab_Click(object sender, RoutedEventArgs e) => SelectForecastChartMode(true);
@@ -1172,7 +1216,263 @@ public partial class ReportsView : UserControl
         }
     }
 
+    private void PrevMonthlySummary_Click(object sender, RoutedEventArgs e)
+    {
+        var dt = new DateTime(_monthlySummaryYear, _monthlySummaryMonth, 1).AddMonths(-1);
+        _monthlySummaryYear = dt.Year;
+        _monthlySummaryMonth = dt.Month;
+        RenderMonthlySummary();
+    }
+
+    private void NextMonthlySummary_Click(object sender, RoutedEventArgs e)
+    {
+        var dt = new DateTime(_monthlySummaryYear, _monthlySummaryMonth, 1).AddMonths(1);
+        _monthlySummaryYear = dt.Year;
+        _monthlySummaryMonth = dt.Month;
+        RenderMonthlySummary();
+    }
+
+    private void CurrentMonthlySummary_Click(object sender, RoutedEventArgs e)
+    {
+        _monthlySummaryYear = DateTime.Today.Year;
+        _monthlySummaryMonth = DateTime.Today.Month;
+        RenderMonthlySummary();
+    }
+
+    private void MonthlyPaceDaily_Click(object sender, RoutedEventArgs e)
+    {
+        _monthlyPaceWeekly = false;
+        DrawMonthlyPaceChart();
+    }
+
+    private void MonthlyPaceWeekly_Click(object sender, RoutedEventArgs e)
+    {
+        _monthlyPaceWeekly = true;
+        DrawMonthlyPaceChart();
+    }
+
+    private void MonthlyPaceCanvas_SizeChanged(object sender, SizeChangedEventArgs e) => DrawMonthlyPaceChart();
+
+    private void MonthlyCategoryBar_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string category } && !string.IsNullOrWhiteSpace(category))
+        {
+            var start = new DateTime(_monthlySummaryYear, _monthlySummaryMonth, 1);
+            var end = start.AddMonths(1).AddDays(-1);
+            _services.NavigationContext.RequestTransactionsDrillDown(new TransactionFilterRequest(
+                Category: category,
+                TransactionType: "Gider",
+                FromDate: start,
+                ToDate: end));
+        }
+    }
+
+    private void RenderMonthlySummary()
+    {
+        if (MonthlySummaryPeriodText is null || MonthlyCategoryBarsList is null) return;
+
+        var transactions = _services.CreateReadOnlyStore().Load().Transactions;
+        var splits = _services.CreateTransactionSplitStore().LoadAllByTransaction();
+        var tags = _services.CreateTransactionTagStore().LoadAllTagsByTransaction();
+        var importMeta = _services.CreateStatementImportMetadataStore().LoadAllByTransactionId();
+
+        var summary = _services.MonthlyStatementSummaryService.Build(
+            _monthlySummaryYear,
+            _monthlySummaryMonth,
+            transactions,
+            splits,
+            tags,
+            importMeta);
+        _lastMonthlySummary = summary;
+
+        var culture = LocalizationManager.CurrentLanguageCode.StartsWith("en", StringComparison.OrdinalIgnoreCase)
+            ? CultureInfo.GetCultureInfo("en-US")
+            : Turkish;
+
+        var periodDt = new DateTime(_monthlySummaryYear, _monthlySummaryMonth, 1);
+        MonthlySummaryPeriodText.Text = periodDt.ToString("MMMM yyyy", culture);
+        MonthlySummarySubtitleText.Text = $"{summary.Categories.Count} kategori · {summary.TopExpenses.Count} öne çıkan harcama";
+
+        MonthlyIncomeText.Text = Money(summary.TotalIncome);
+        MonthlyIncomeSubText.Text = summary.RefundCount > 0 ? $"{summary.RefundCount} iade dahil" : "Düzenli ve tekil gelirler";
+
+        MonthlyExpenseText.Text = Money(summary.TotalExpense);
+        if (summary.PreviousMonthExpense > 0m)
+        {
+            var expDelta = ((summary.TotalExpense - summary.PreviousMonthExpense) / summary.PreviousMonthExpense) * 100m;
+            MonthlyExpenseDeltaText.Text = $"Önceki aya göre: {(expDelta > 0 ? "+" : string.Empty)}{expDelta:0.#}%";
+        }
+        else
+        {
+            MonthlyExpenseDeltaText.Text = "Önceki ay kıyaslama verisi yok";
+        }
+
+        MonthlyNetText.Text = Money(summary.NetAmount);
+        MonthlyNetText.Foreground = summary.NetAmount < 0m
+            ? (Brush)FindResource("Theme.Expense")
+            : (Brush)FindResource("Theme.Income");
+        MonthlySavingsRateText.Text = $"Tasarruf oranı: %{summary.SavingsRatePercent:0.#}";
+
+        MonthlyInstallmentText.Text = Money(summary.InstallmentExpenseTotal);
+        MonthlyRefundSubText.Text = $"Taksit: {summary.InstallmentExpenseCount} · İade: {Money(summary.RefundTotal)}";
+
+        var incBg = (Brush)FindResource("Theme.IncomeSurface");
+        var incFg = (Brush)FindResource("Theme.Income");
+        var expBg = (Brush)FindResource("Theme.ExpenseSurface");
+        var expFg = (Brush)FindResource("Theme.Expense");
+        var neuBg = (Brush)FindResource("Theme.SurfaceElevated");
+        var neuFg = (Brush)FindResource("Theme.TextSecondary");
+
+        MonthlyCategoryBarsList.ItemsSource = summary.Categories.Select(c =>
+        {
+            string deltaText;
+            Brush dBg;
+            Brush dFg;
+            if (!c.ChangePercent.HasValue)
+            {
+                deltaText = "Yeni";
+                dBg = neuBg;
+                dFg = neuFg;
+            }
+            else if (c.ChangePercent.Value > 0m)
+            {
+                deltaText = $"+{c.ChangePercent.Value:0.#}%";
+                dBg = expBg;
+                dFg = expFg;
+            }
+            else if (c.ChangePercent.Value < 0m)
+            {
+                deltaText = $"{c.ChangePercent.Value:0.#}%";
+                dBg = incBg;
+                dFg = incFg;
+            }
+            else
+            {
+                deltaText = "0%";
+                dBg = neuBg;
+                dFg = neuFg;
+            }
+
+            return new MonthlyCatBarVm(
+                c.Category,
+                (double)c.SharePercent,
+                $"{Money(c.CurrentAmount)} (%{c.SharePercent:0.#})",
+                deltaText,
+                dBg,
+                dFg);
+        }).ToList();
+        MonthlyCatEmptyText.Visibility = summary.Categories.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        MonthlyTop5List.ItemsSource = summary.TopExpenses.Select(t => new MonthlyTop5RowVm(
+            t.Description,
+            string.IsNullOrWhiteSpace(t.InstallmentTag)
+                ? $"{t.Date:dd.MM.yyyy} · {t.Category}"
+                : $"{t.Date:dd.MM.yyyy} · {t.Category} · {t.InstallmentTag}",
+            Money(t.Amount))).ToList();
+        MonthlyTop5EmptyText.Visibility = summary.TopExpenses.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        DrawMonthlyPaceChart();
+    }
+
+    private void DrawMonthlyPaceChart()
+    {
+        if (MonthlyPaceCanvas is null || _lastMonthlySummary is null) return;
+
+        var activeBg = (Brush)FindResource("Theme.ChartToggleActiveBg");
+        var activeFg = (Brush)FindResource("Theme.TextPrimary");
+        var mutedFg = (Brush)FindResource("Theme.TextSecondary");
+        MonthlyPaceDailyButton.Background = !_monthlyPaceWeekly ? activeBg : Brushes.Transparent;
+        MonthlyPaceDailyButton.Foreground = !_monthlyPaceWeekly ? activeFg : mutedFg;
+        MonthlyPaceWeeklyButton.Background = _monthlyPaceWeekly ? activeBg : Brushes.Transparent;
+        MonthlyPaceWeeklyButton.Foreground = _monthlyPaceWeekly ? activeFg : mutedFg;
+
+        MonthlyPaceCanvas.Children.Clear();
+        var w = MonthlyPaceCanvas.ActualWidth > 40 ? MonthlyPaceCanvas.ActualWidth : 760d;
+        var h = MonthlyPaceCanvas.ActualHeight > 40 ? MonthlyPaceCanvas.ActualHeight : 176d;
+
+        var values = _monthlyPaceWeekly
+            ? _lastMonthlySummary.WeeklyPace.Select(p => (Label: $"{p.WeekIndex}.H ({p.Label})", Value: p.ExpenseAmount)).ToList()
+            : _lastMonthlySummary.DailyPace.Select(p => (Label: p.Day.ToString(Turkish), Value: p.ExpenseAmount)).ToList();
+
+        var maxVal = values.Select(v => v.Value).DefaultIfEmpty(0m).Max();
+        MonthlyPaceEmptyText.Visibility = maxVal <= 0m ? Visibility.Visible : Visibility.Collapsed;
+        if (maxVal <= 0m) return;
+
+        const double padL = 12d;
+        const double padR = 12d;
+        const double padT = 16d;
+        const double padB = 26d;
+        var usableW = Math.Max(40d, w - padL - padR);
+        var usableH = Math.Max(30d, h - padT - padB);
+
+        var gridBrush = (Brush)FindResource("Theme.ChartGrid");
+        for (var g = 0; g <= 2; g++)
+        {
+            var gy = padT + usableH * g / 2d;
+            MonthlyPaceCanvas.Children.Add(new Line
+            {
+                X1 = padL, X2 = padL + usableW, Y1 = gy, Y2 = gy,
+                Stroke = gridBrush, StrokeThickness = 1, StrokeDashArray = new DoubleCollection { 3, 4 }
+            });
+        }
+
+        var slotW = usableW / Math.Max(1, values.Count);
+        var barW = Math.Clamp(slotW * (_monthlyPaceWeekly ? 0.56d : 0.68d), 4d, _monthlyPaceWeekly ? 54d : 18d);
+        var barBrush = (Brush)FindResource("Theme.AccentPrimary");
+        var labelBrush = (Brush)FindResource("Theme.TextMuted");
+        var labelStep = _monthlyPaceWeekly ? 1 : (values.Count > 20 ? 3 : 2);
+
+        var paceBarIdx = 0;
+        for (var i = 0; i < values.Count; i++)
+        {
+            var item = values[i];
+            var barH = item.Value > 0m ? Math.Max(3d, (double)(item.Value / maxVal) * usableH) : 0d;
+            var cx = padL + slotW * i + slotW * 0.5d;
+            if (barH > 0d)
+            {
+                var bar = new Border
+                {
+                    Width = barW,
+                    Height = barH,
+                    CornerRadius = new CornerRadius(3, 3, 0, 0),
+                    Background = barBrush,
+                    ToolTip = $"{item.Label}: {Money(item.Value)}"
+                };
+                MotionHelper.SetIsVerticalBar(bar, true);
+                if (!MotionHelper.ShouldSkipAnimations)
+                {
+                    var scale = new ScaleTransform(1d, 0d);
+                    bar.RenderTransformOrigin = new Point(0.5d, 1.0d);
+                    bar.RenderTransform = scale;
+                    scale.BeginAnimation(ScaleTransform.ScaleYProperty, new System.Windows.Media.Animation.DoubleAnimation(0d, 1d, TimeSpan.FromMilliseconds(380))
+                    {
+                        BeginTime = TimeSpan.FromMilliseconds(Math.Min(420, (paceBarIdx++) * 14)),
+                        EasingFunction = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut }
+                    });
+                }
+                Canvas.SetLeft(bar, cx - barW * 0.5d);
+                Canvas.SetTop(bar, padT + usableH - barH);
+                MonthlyPaceCanvas.Children.Add(bar);
+            }
+
+            if (i % labelStep == 0 || i == values.Count - 1)
+            {
+                var txt = new TextBlock
+                {
+                    Text = item.Label,
+                    Foreground = labelBrush,
+                    FontSize = 9.5
+                };
+                Canvas.SetLeft(txt, cx - (_monthlyPaceWeekly ? 22d : 6d));
+                Canvas.SetTop(txt, padT + usableH + 6d);
+                MonthlyPaceCanvas.Children.Add(txt);
+            }
+        }
+    }
+
     private sealed record CategoryBreakdownRow(string Category, double Percentage, string ExpenseDisplay);
+    private sealed record MonthlyCatBarVm(string Category, double SharePercent, string AmountAndShareDisplay, string DeltaText, Brush DeltaBg, Brush DeltaFg);
+    private sealed record MonthlyTop5RowVm(string Description, string MetaText, string AmountDisplay);
     private sealed record TagSummaryRowVm(string Tag, string CountDisplay, string ExpenseDisplay, string IncomeDisplay, string NetDisplay);
     private sealed record DiscoveredSubRowVm(DiscoveredSubscription Subscription, string Title, string Detail);
     private sealed record ReportCategoryRow(string Category, string CurrentDisplay, string PreviousDisplay, string ChangeDisplay, int CurrentCount);

@@ -24,6 +24,7 @@ internal static class DefaultCategoryCatalog
         "Kredi & Borç",
         "Seyahat",
         "Kişisel Bakım",
+        "Banka Ücretleri",
         "Diğer"
     ];
 
@@ -53,6 +54,7 @@ internal static class DefaultCategoryCatalog
         "Loans & Debt",
         "Travel",
         "Personal Care",
+        "Bank Fees",
         "Other"
     ];
 

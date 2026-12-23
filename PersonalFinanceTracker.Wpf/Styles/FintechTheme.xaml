@@ -617,21 +617,21 @@
         </Setter>
     </Style>
 
-    <!-- Underline Sub-Tab Button with Smooth Indicator Fade -->
+    <!-- Underline Sub-Tab Button with Unified Liquid Glass Passive / Hover / Active States -->
     <Style x:Key="Fintech.SubTabButton" TargetType="Button">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="Foreground" Value="{DynamicResource Theme.TextSecondary}" />
-        <Setter Property="Padding" Value="2,8,2,10" />
-        <Setter Property="Margin" Value="0,0,22,0" />
+        <Setter Property="Padding" Value="12,8,12,10" />
+        <Setter Property="Margin" Value="0,0,6,0" />
         <Setter Property="FontSize" Value="12.5" />
-        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="FontWeight" Value="Normal" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border Background="Transparent" Padding="0" RenderTransformOrigin="0.5,0.5">
+                    <Border x:Name="TabSurface" Background="Transparent" CornerRadius="8,8,0,0" Padding="0" RenderTransformOrigin="0.5,0.5">
                         <Border.RenderTransform>
                             <ScaleTransform x:Name="BtnScale" ScaleX="1" ScaleY="1" />
                         </Border.RenderTransform>
@@ -640,13 +640,15 @@
                                 <RowDefinition Height="*" />
                                 <RowDefinition Height="2" />
                             </Grid.RowDefinitions>
-                            <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True" />
+                            <ContentPresenter x:Name="TabContent" Opacity="0.82" Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True" />
                             <Border x:Name="UnderlineBar" Grid.Row="1" Height="2" CornerRadius="1" Background="{DynamicResource Theme.AccentHover}" Opacity="0" />
                         </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="TabSurface" Property="Background" Value="{DynamicResource Theme.NavHoverBg}" />
                             <Setter Property="Foreground" Value="{DynamicResource Theme.TextPrimary}" />
+                            <Setter TargetName="TabContent" Property="Opacity" Value="1" />
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
                             <Trigger.EnterActions>
@@ -667,23 +669,11 @@
                             </Trigger.ExitActions>
                         </Trigger>
                         <Trigger Property="Tag" Value="Active">
+                            <Setter TargetName="TabSurface" Property="Background" Value="{DynamicResource Theme.NavActiveBg}" />
                             <Setter Property="Foreground" Value="{DynamicResource Theme.TextPrimary}" />
-                            <Trigger.EnterActions>
-                                <BeginStoryboard>
-                                    <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="UnderlineBar" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.2">
-                                            <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
-                                        </DoubleAnimation>
-                                    </Storyboard>
-                                </BeginStoryboard>
-                            </Trigger.EnterActions>
-                            <Trigger.ExitActions>
-                                <BeginStoryboard>
-                                    <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="UnderlineBar" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.15" />
-                                    </Storyboard>
-                                </BeginStoryboard>
-                            </Trigger.ExitActions>
+                            <Setter Property="FontWeight" Value="SemiBold" />
+                            <Setter TargetName="TabContent" Property="Opacity" Value="1" />
+                            <Setter TargetName="UnderlineBar" Property="Opacity" Value="1" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -875,6 +865,7 @@
         <Setter Property="AlternatingRowBackground" Value="{DynamicResource Theme.GridRowAlt}" />
         <Setter Property="EnableRowVirtualization" Value="True" />
         <Setter Property="EnableColumnVirtualization" Value="False" />
+        <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True" />
         <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling" />
         <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
     </Style>

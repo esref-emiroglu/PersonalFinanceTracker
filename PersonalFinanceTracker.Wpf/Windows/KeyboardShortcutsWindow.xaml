@@ -34,7 +34,7 @@
                 </StackPanel>
             </Border>
 
-            <Button Content="{DynamicResource Str.Shortcuts.CloseBtn}" Style="{StaticResource Fintech.PrimaryButton}" HorizontalAlignment="Right" Margin="0,16,0,0" Click="Close_Click"/>
+            <Button Content="{DynamicResource Str.Shortcuts.CloseBtn}" Style="{StaticResource Fintech.PrimaryButton}" HorizontalAlignment="Right" Margin="0,16,0,0" IsCancel="True" Click="Close_Click"/>
         </StackPanel>
     </Border>
 </Window>

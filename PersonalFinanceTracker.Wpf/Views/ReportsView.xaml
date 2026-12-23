@@ -186,12 +186,13 @@
                 </Border>
             </Grid>
 
-            <!-- 3 Clean Underline Sub-Tabs -->
+            <!-- 4 Clean Underline Sub-Tabs -->
             <Border BorderBrush="{DynamicResource Theme.BorderSubtle}" BorderThickness="0,0,0,1" Margin="6,0,6,14">
                 <StackPanel Orientation="Horizontal">
-                    <Button x:Name="ReportsCashflowTabButton" Content="Dönem &amp; Nakit Akışı" Style="{StaticResource Fintech.SubTabButton}" Tag="Active" Click="ReportsCashflowTab_Click"/>
-                    <Button x:Name="ReportsProjectionTabButton" Content="Projeksiyon &amp; Sağlık" Style="{StaticResource Fintech.SubTabButton}" Click="ReportsProjectionTab_Click"/>
-                    <Button x:Name="ReportsConsolidatedTabButton" Content="Konsolide &amp; Yıllık Özet" Style="{StaticResource Fintech.SubTabButton}" Click="ReportsConsolidatedTab_Click"/>
+                    <Button x:Name="ReportsCashflowTabButton" Content="{DynamicResource Str.Reports.TabCashflow}" Style="{StaticResource Fintech.SubTabButton}" Tag="Active" Click="ReportsCashflowTab_Click"/>
+                    <Button x:Name="ReportsProjectionTabButton" Content="{DynamicResource Str.Reports.TabProjection}" Style="{StaticResource Fintech.SubTabButton}" Click="ReportsProjectionTab_Click"/>
+                    <Button x:Name="ReportsConsolidatedTabButton" Content="{DynamicResource Str.Reports.TabConsolidated}" Style="{StaticResource Fintech.SubTabButton}" Click="ReportsConsolidatedTab_Click"/>
+                    <Button x:Name="ReportsMonthlyTabButton" Content="{DynamicResource Str.Reports.TabMonthlySummary}" Style="{StaticResource Fintech.SubTabButton}" Click="ReportsMonthlyTab_Click"/>
                 </StackPanel>
             </Border>
 
@@ -589,6 +590,179 @@
                             </StackPanel>
                         </Grid>
                     </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <!-- SUB-TAB 4: AYLIK HESAP ÖZETİ -->
+            <StackPanel x:Name="ReportsMonthlyPanel" Visibility="Collapsed">
+                <!-- Month Switcher Bar -->
+                <Border Style="{StaticResource ReportCard}" Padding="16,11" Margin="6,0,6,12">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="PrevMonthlySummaryButton" Content="◀" Style="{StaticResource Fintech.IconButton}" Width="32" Height="32" MinHeight="32" FontSize="11" Click="PrevMonthlySummary_Click" ToolTip="Önceki ay"/>
+                            <TextBlock x:Name="MonthlySummaryPeriodText" Text="Aralık 2026" Foreground="{DynamicResource Theme.TextPrimary}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" Margin="14,0" MinWidth="130" TextAlignment="Center"/>
+                            <Button x:Name="NextMonthlySummaryButton" Content="▶" Style="{StaticResource Fintech.IconButton}" Width="32" Height="32" MinHeight="32" FontSize="11" Click="NextMonthlySummary_Click" ToolTip="Sonraki ay"/>
+                        </StackPanel>
+                        <TextBlock x:Name="MonthlySummarySubtitleText" Grid.Column="1" Text="" Foreground="{DynamicResource Theme.TextMuted}" FontSize="11.5" VerticalAlignment="Center" Margin="14,0,10,0" TextTrimming="CharacterEllipsis"/>
+                        <Button x:Name="CurrentMonthlySummaryButton" Grid.Column="2" Content="Bu Ay" Style="{StaticResource Fintech.SecondaryButton}" Height="32" MinHeight="32" Padding="12,3" FontSize="11.5" Click="CurrentMonthlySummary_Click"/>
+                    </Grid>
+                </Border>
+
+                <!-- 4 Spaced Liquid Glass KPI Cards -->
+                <Grid Margin="6,0,6,12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Border Grid.Column="0" Style="{StaticResource Fintech.KpiCard}" Tag="CascadeItem" Padding="18,14">
+                        <Grid>
+                            <Rectangle Height="1.5" VerticalAlignment="Top" Margin="-6,-14,-6,0" Fill="{DynamicResource Theme.CardTopSheen}" IsHitTestVisible="False"/>
+                            <StackPanel>
+                                <TextBlock Text="{DynamicResource Str.Reports.MonthlyKpiIncome}" Style="{StaticResource Fintech.StatLabel}"/>
+                                <TextBlock x:Name="MonthlyIncomeText" Text="₺0,00" Foreground="{DynamicResource Theme.Income}" FontSize="22" FontWeight="SemiBold" Margin="0,6,0,0" TextTrimming="CharacterEllipsis" Typography.NumeralAlignment="Tabular"/>
+                                <TextBlock x:Name="MonthlyIncomeSubText" Text="—" Foreground="{DynamicResource Theme.TextMuted}" FontSize="10.5" Margin="0,3,0,0"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                    <Border Grid.Column="2" Style="{StaticResource Fintech.KpiCard}" Tag="CascadeItem" Padding="18,14">
+                        <Grid>
+                            <Rectangle Height="1.5" VerticalAlignment="Top" Margin="-6,-14,-6,0" Fill="{DynamicResource Theme.CardTopSheen}" IsHitTestVisible="False"/>
+                            <StackPanel>
+                                <TextBlock Text="{DynamicResource Str.Reports.MonthlyKpiExpense}" Style="{StaticResource Fintech.StatLabel}"/>
+                                <TextBlock x:Name="MonthlyExpenseText" Text="₺0,00" Foreground="{DynamicResource Theme.Expense}" FontSize="22" FontWeight="SemiBold" Margin="0,6,0,0" TextTrimming="CharacterEllipsis" Typography.NumeralAlignment="Tabular"/>
+                                <TextBlock x:Name="MonthlyExpenseDeltaText" Text="—" Foreground="{DynamicResource Theme.TextMuted}" FontSize="10.5" Margin="0,3,0,0"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                    <Border Grid.Column="4" Style="{StaticResource Fintech.KpiCard}" Tag="CascadeItem" Padding="18,14">
+                        <Grid>
+                            <Rectangle Height="1.5" VerticalAlignment="Top" Margin="-6,-14,-6,0" Fill="{DynamicResource Theme.CardTopSheen}" IsHitTestVisible="False"/>
+                            <StackPanel>
+                                <TextBlock Text="{DynamicResource Str.Reports.MonthlyKpiNet}" Style="{StaticResource Fintech.StatLabel}"/>
+                                <TextBlock x:Name="MonthlyNetText" Text="₺0,00" Foreground="{DynamicResource Theme.TextPrimary}" FontSize="22" FontWeight="SemiBold" Margin="0,6,0,0" TextTrimming="CharacterEllipsis" Typography.NumeralAlignment="Tabular"/>
+                                <TextBlock x:Name="MonthlySavingsRateText" Text="Tasarruf: %0" Foreground="{DynamicResource Theme.TextMuted}" FontSize="10.5" Margin="0,3,0,0"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                    <Border Grid.Column="6" Style="{StaticResource Fintech.KpiCard}" Tag="CascadeItem" Padding="18,14">
+                        <Grid>
+                            <Rectangle Height="1.5" VerticalAlignment="Top" Margin="-6,-14,-6,0" Fill="{DynamicResource Theme.CardTopSheen}" IsHitTestVisible="False"/>
+                            <StackPanel>
+                                <TextBlock Text="{DynamicResource Str.Reports.MonthlyKpiInstRefund}" Style="{StaticResource Fintech.StatLabel}"/>
+                                <TextBlock x:Name="MonthlyInstallmentText" Text="₺0,00" Foreground="{DynamicResource Theme.AccentHover}" FontSize="20" FontWeight="SemiBold" Margin="0,6,0,0" TextTrimming="CharacterEllipsis" Typography.NumeralAlignment="Tabular"/>
+                                <TextBlock x:Name="MonthlyRefundSubText" Text="İade: ₺0,00" Foreground="{DynamicResource Theme.TextMuted}" FontSize="10.5" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </Grid>
+
+                <!-- Middle Row: Category Breakdown (Left) + Top 5 Expenses (Right) -->
+                <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.25*"/>
+                        <ColumnDefinition Width="1*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" Style="{StaticResource ReportCard}" Margin="6" Padding="18,16">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                                <TextBlock Text="{DynamicResource Str.Reports.MonthlyCatTitle}" Style="{StaticResource Fintech.SectionTitle}"/>
+                                <TextBlock Text="{DynamicResource Str.Reports.MonthlyCatSub}" Foreground="{DynamicResource Theme.TextSecondary}" FontSize="11" Margin="0,2,0,0"/>
+                            </StackPanel>
+                            <Grid MinHeight="180">
+                                <TextBlock x:Name="MonthlyCatEmptyText" Text="Bu ay için gider kaydı bulunmuyor." Foreground="{DynamicResource Theme.TextMuted}" FontSize="11.5" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
+                                <ItemsControl x:Name="MonthlyCategoryBarsList">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="Transparent" BorderBrush="{DynamicResource Theme.BorderSubtle}" BorderThickness="0,0,0,1" Padding="4,8" Cursor="Hand" Tag="{Binding Category}" MouseLeftButtonUp="MonthlyCategoryBar_MouseLeftButtonUp">
+                                                <Grid>
+                                                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Grid.Column="0" Text="{Binding Category}" Foreground="{DynamicResource Theme.TextPrimary}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
+                                                    <Border Grid.Column="1" Background="{Binding DeltaBg}" CornerRadius="5" Padding="6,1.5" Margin="0,0,8,0" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding DeltaText}" Foreground="{Binding DeltaFg}" FontSize="9.5" FontWeight="Bold" Typography.NumeralAlignment="Tabular"/>
+                                                    </Border>
+                                                    <TextBlock Grid.Column="2" Text="{Binding AmountAndShareDisplay}" Foreground="{DynamicResource Theme.TextSecondary}" FontSize="11.5" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"/>
+                                                    <ProgressBar Grid.Row="1" Grid.ColumnSpan="3" Value="{Binding SharePercent, Mode=OneWay}" Maximum="100" Height="4.5" Margin="0,6,0,0" Background="{DynamicResource Theme.ProgressBg}" Foreground="{DynamicResource Theme.AccentPrimary}" BorderThickness="0"/>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </Grid>
+                        </DockPanel>
+                    </Border>
+
+                    <Border Grid.Column="1" Style="{StaticResource ReportCard}" Margin="6" Padding="18,16">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                                <TextBlock Text="{DynamicResource Str.Reports.MonthlyTop5Title}" Style="{StaticResource Fintech.SectionTitle}"/>
+                                <TextBlock Text="Seçili ayın en yüksek tutarlı 5 harcama kalemi" Foreground="{DynamicResource Theme.TextSecondary}" FontSize="11" Margin="0,2,0,0"/>
+                            </StackPanel>
+                            <Grid MinHeight="180">
+                                <TextBlock x:Name="MonthlyTop5EmptyText" Text="Bu ay için harcama kaydı yok." Foreground="{DynamicResource Theme.TextMuted}" FontSize="11.5" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
+                                <ItemsControl x:Name="MonthlyTop5List">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="{DynamicResource Theme.InnerPanelBg}" BorderBrush="{DynamicResource Theme.InnerPanelBorder}" BorderThickness="1" CornerRadius="8" Padding="11,8" Margin="0,3">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0" Margin="0,0,10,0" MinWidth="0">
+                                                        <TextBlock Text="{Binding Description}" Foreground="{DynamicResource Theme.TextPrimary}" FontSize="11.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                        <TextBlock Text="{Binding MetaText}" Foreground="{DynamicResource Theme.TextMuted}" FontSize="10" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                                                    </StackPanel>
+                                                    <TextBlock Grid.Column="1" Text="{Binding AmountDisplay}" Foreground="{DynamicResource Theme.Expense}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular"/>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </Grid>
+                        </DockPanel>
+                    </Border>
+                </Grid>
+
+                <!-- Bottom Row: Daily / Weekly Spending Pace Chart -->
+                <Border Style="{StaticResource ReportCard}" Margin="6,0,6,6" Padding="18,16">
+                    <DockPanel>
+                        <Grid DockPanel.Dock="Top" Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="{DynamicResource Str.Reports.MonthlyPaceTitle}" Style="{StaticResource Fintech.SectionTitle}"/>
+                                <TextBlock x:Name="MonthlyPaceSubtitleText" Text="Ay içi harcama yoğunluğu dağılımı" Foreground="{DynamicResource Theme.TextSecondary}" FontSize="11" Margin="0,2,0,0"/>
+                            </StackPanel>
+                            <Border Grid.Column="1" Background="{DynamicResource Theme.InnerPanelBg}" BorderBrush="{DynamicResource Theme.BorderSubtle}" BorderThickness="1" CornerRadius="7" Padding="2" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button x:Name="MonthlyPaceDailyButton" Content="{DynamicResource Str.Reports.MonthlyPaceDaily}" Style="{StaticResource QuickButton}" Height="26" MinHeight="26" Padding="10,0" Margin="0,0,2,0" FontSize="11" Click="MonthlyPaceDaily_Click"/>
+                                    <Button x:Name="MonthlyPaceWeeklyButton" Content="{DynamicResource Str.Reports.MonthlyPaceWeekly}" Style="{StaticResource QuickButton}" Height="26" MinHeight="26" Padding="10,0" Margin="0" FontSize="11" Click="MonthlyPaceWeekly_Click"/>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                        <Grid Height="176">
+                            <Canvas x:Name="MonthlyPaceCanvas" ClipToBounds="True" SizeChanged="MonthlyPaceCanvas_SizeChanged"/>
+                            <TextBlock x:Name="MonthlyPaceEmptyText" Text="Harcama temposu grafiği için bu ayda işlem bulunmuyor." Foreground="{DynamicResource Theme.TextMuted}" FontSize="11.5" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
+                        </Grid>
+                    </DockPanel>
                 </Border>
             </StackPanel>
 

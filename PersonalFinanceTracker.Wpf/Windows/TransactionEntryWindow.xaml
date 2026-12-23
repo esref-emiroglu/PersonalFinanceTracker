@@ -118,7 +118,7 @@
                 </Grid>
             </ScrollViewer>
             <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
-                <Button Content="{DynamicResource Str.TxDialog.CancelBtn}" Style="{StaticResource Fintech.SecondaryButton}" Click="Cancel_Click"/>
+                <Button Content="{DynamicResource Str.TxDialog.CancelBtn}" Style="{StaticResource Fintech.SecondaryButton}" IsCancel="True" Click="Cancel_Click"/>
                 <Button x:Name="SaveButton" Content="{DynamicResource Str.TxDialog.SaveBtn}" Style="{StaticResource Fintech.PrimaryButton}" Margin="10,0,0,0" Click="Save_Click"/>
             </StackPanel>
         </Grid>

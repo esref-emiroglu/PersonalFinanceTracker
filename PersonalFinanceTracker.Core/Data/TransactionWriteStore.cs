@@ -148,6 +148,7 @@ internal sealed class TransactionWriteStore
         new TransactionTagStore(_database, _workspaceId).DeleteTagsForTransaction(id);
         new TransactionSplitStore(_database, _workspaceId).DeleteSplitsForTransaction(id);
         new AttachmentService(_database, _workspaceId).DeleteAllForTransaction(id);
+        new StatementImportMetadataStore(_database, _workspaceId).DeleteForTransaction(id);
     }
 
     public int BulkUpdateCategory(IEnumerable<int> transactionIds, string newCategory)
@@ -216,6 +217,7 @@ internal sealed class TransactionWriteStore
             var scoped = _database.SupportsWorkspaceSchema();
             var hasTags = TableExists(db, "TransactionTags", dbTransaction);
             var hasSplits = TableExists(db, "TransactionSplits", dbTransaction);
+            var hasImportMeta = TableExists(db, "StatementImportRecords", dbTransaction);
             var deleted = 0;
 
             foreach (var id in ids)
@@ -252,6 +254,16 @@ internal sealed class TransactionWriteStore
                     delSplits.Parameters.AddWithValue("$workspaceId", _workspaceId);
                     delSplits.Parameters.AddWithValue("$id", id);
                     delSplits.ExecuteNonQuery();
+                }
+
+                if (hasImportMeta)
+                {
+                    using var delMeta = db.CreateCommand();
+                    delMeta.Transaction = dbTransaction;
+                    delMeta.CommandText = "DELETE FROM StatementImportRecords WHERE WorkspaceId = $workspaceId AND TransactionId = $id;";
+                    delMeta.Parameters.AddWithValue("$workspaceId", _workspaceId);
+                    delMeta.Parameters.AddWithValue("$id", id);
+                    delMeta.ExecuteNonQuery();
                 }
             }
 

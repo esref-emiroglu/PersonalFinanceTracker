@@ -45,6 +45,7 @@ internal static class MotionHelper
     internal static bool? ForceAnimationsForTest { get; set; }
     internal static long TabEntrancePlayCount { get; private set; }
     internal static string? LastAnimatedTabName { get; private set; }
+    internal static int ActiveCountUpCount => ActiveCountUps.Count;
 
     internal static bool ShouldSkipAnimations =>
         ForceAnimationsForTest.HasValue
@@ -238,7 +239,8 @@ internal static class MotionHelper
         if (root is null)
             return;
 
-        StopActiveAnimations(root);
+        // Stop all active count-up timers so rapid tab/sub-tab switches never leak a DispatcherTimer
+        StopActiveAnimations(root: null);
         TabEntrancePlayCount++;
         LastAnimatedTabName = tabName;
 
@@ -758,7 +760,7 @@ internal static class MotionHelper
             {
                 progressBars.Add(pb);
             }
-            else if (current is Border bar && GetIsVerticalBar(bar) && verticalBars.Count < 24)
+            else if (current is Border bar && GetIsVerticalBar(bar) && verticalBars.Count < 36)
             {
                 verticalBars.Add(bar);
             }

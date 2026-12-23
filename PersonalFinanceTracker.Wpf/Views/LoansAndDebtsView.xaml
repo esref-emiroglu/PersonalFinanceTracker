@@ -305,8 +305,8 @@
 
         <!-- Layer 1: Right Slide-Over Drawer for Creating Loans & Personal Debts/Receivables -->
         <Grid x:Name="CreateEntryDrawerOverlay" Panel.ZIndex="50" Visibility="Collapsed">
-            <Border Background="#9903060E" MouseLeftButtonUp="CloseCreateDrawer_BackdropClick"/>
-            <Border HorizontalAlignment="Right" Width="440" Background="{DynamicResource Theme.DialogBg}" BorderBrush="{DynamicResource Theme.CardGlassBorder}" BorderThickness="1,0,0,0" Padding="24,20">
+            <Border Background="{DynamicResource Theme.ModalBackdrop}" MouseLeftButtonUp="CloseCreateDrawer_BackdropClick"/>
+            <Border HorizontalAlignment="Right" Width="440" CornerRadius="14,0,0,14" Background="{DynamicResource Theme.DialogBg}" BorderBrush="{DynamicResource Theme.CardGlassBorder}" BorderThickness="1,0,0,0" Padding="24,20">
                 <DockPanel>
                     <Grid DockPanel.Dock="Top" Margin="0,0,0,14">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>

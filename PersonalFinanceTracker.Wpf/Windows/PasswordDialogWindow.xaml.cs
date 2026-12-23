@@ -8,7 +8,8 @@ internal enum PasswordDialogMode
     Export,
     Import,
     AppLockSet,
-    AppLockVerify
+    AppLockVerify,
+    PdfStatementUnlock
 }
 
 public partial class PasswordDialogWindow : Window
@@ -21,7 +22,7 @@ public partial class PasswordDialogWindow : Window
     internal PasswordDialogWindow(PasswordDialogMode mode, int? minLength = null)
     {
         _mode = mode;
-        _minLength = minLength ?? (mode == PasswordDialogMode.AppLockSet ? AppSecurityService.MinSecretLength : EncryptedBackupService.MinPasswordLength);
+        _minLength = minLength ?? (mode == PasswordDialogMode.AppLockSet ? AppSecurityService.MinSecretLength : mode == PasswordDialogMode.PdfStatementUnlock ? 1 : EncryptedBackupService.MinPasswordLength);
         InitializeComponent();
         ConfigureMode();
         Loaded += (_, _) =>
@@ -66,6 +67,17 @@ public partial class PasswordDialogWindow : Window
             ImportWarningCard.Visibility = Visibility.Collapsed;
             ConfirmPanel.Visibility = Visibility.Collapsed;
             ConfirmButton.Content = "Doğrula ve Devam Et";
+        }
+        else if (_mode == PasswordDialogMode.PdfStatementUnlock)
+        {
+            Title = "PDF Hesap Özeti Parolası";
+            DialogTitleText.Text = "Şifreli PDF Ekstre Kilidini Aç";
+            DialogSubtitleText.Text = "Yalnızca yerelde bellekte çözülür · Parola saklanmaz";
+            ExportInfoCard.Visibility = Visibility.Visible;
+            ExportInfoText.Text = "Banka tarafından şifrelenmiş PDF hesap özetini yalnızca bellek içinde açmak için parolanızı girin.";
+            ImportWarningCard.Visibility = Visibility.Collapsed;
+            ConfirmPanel.Visibility = Visibility.Collapsed;
+            ConfirmButton.Content = "Kilidi Aç ve Ayrıştır";
         }
         else
         {

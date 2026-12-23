@@ -101,19 +101,25 @@
                 <TextBlock Text="{DynamicResource Str.Transactions.Subtitle}" Foreground="{DynamicResource Theme.TextSecondary}" FontSize="12" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
             </StackPanel>
             <WrapPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
-                <Button x:Name="ImportCsvButton" Style="{StaticResource Fintech.SecondaryButton}" MinHeight="34" Height="34" Padding="12,5" Click="ImportCsv_Click" Margin="0,2,8,2">
+                <Button x:Name="ImportPdfStatementButton" Style="{StaticResource Fintech.SecondaryButton}" MinHeight="34" Height="34" Padding="10,5" Click="ImportPdfStatement_Click" Margin="0,2,6,2" ToolTip="Banka PDF hesap özetini yerel olarak bellekte ayrıştırıp içe aktar">
                     <StackPanel Orientation="Horizontal">
-                        <Viewbox Width="13" Height="13" Margin="0,0,7,0"><Canvas Width="24" Height="24"><Path Data="{StaticResource Icon.Plus}" Stroke="{DynamicResource Theme.ElectricBlue}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Canvas></Viewbox>
+                        <Viewbox Width="13" Height="13" Margin="0,0,6,0"><Canvas Width="24" Height="24"><Path Data="{StaticResource Icon.Reports}" Stroke="{DynamicResource Theme.AccentHover}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Canvas></Viewbox>
+                        <TextBlock Text="{DynamicResource Str.Transactions.ImportPdfBtn}" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="ImportCsvButton" Style="{StaticResource Fintech.SecondaryButton}" MinHeight="34" Height="34" Padding="10,5" Click="ImportCsv_Click" Margin="0,2,6,2">
+                    <StackPanel Orientation="Horizontal">
+                        <Viewbox Width="13" Height="13" Margin="0,0,6,0"><Canvas Width="24" Height="24"><Path Data="{StaticResource Icon.Plus}" Stroke="{DynamicResource Theme.ElectricBlue}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Canvas></Viewbox>
                         <TextBlock Text="{DynamicResource Str.Transactions.ImportCsvBtn}" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
-                <Button Style="{StaticResource Fintech.SecondaryButton}" MinHeight="34" Height="34" Padding="12,5" Click="ExportCsv_Click" Margin="0,2,8,2">
+                <Button Style="{StaticResource Fintech.SecondaryButton}" MinHeight="34" Height="34" Padding="10,5" Click="ExportCsv_Click" Margin="0,2,6,2">
                     <StackPanel Orientation="Horizontal">
-                        <Viewbox Width="13" Height="13" Margin="0,0,7,0"><Canvas Width="24" Height="24"><Path Data="{StaticResource Icon.Download}" Stroke="{DynamicResource Theme.TextSecondary}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas></Viewbox>
+                        <Viewbox Width="13" Height="13" Margin="0,0,6,0"><Canvas Width="24" Height="24"><Path Data="{StaticResource Icon.Download}" Stroke="{DynamicResource Theme.TextSecondary}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas></Viewbox>
                         <TextBlock Text="{DynamicResource Str.Transactions.ExportCsvBtn}" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
-                <Button x:Name="NewTransactionButton" Style="{StaticResource Fintech.PrimaryButton}" MinHeight="34" Height="34" Padding="14,5" Margin="0,2,0,2" Click="NewTransaction_Click">
+                <Button x:Name="NewTransactionButton" Style="{StaticResource Fintech.PrimaryButton}" MinHeight="34" Height="34" Padding="12,5" Margin="0,2,0,2" Click="NewTransaction_Click">
                     <StackPanel Orientation="Horizontal">
                         <Viewbox Width="13" Height="13" Margin="0,0,7,0"><Canvas Width="24" Height="24"><Path Data="{StaticResource Icon.Plus}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Canvas></Viewbox>
                         <TextBlock Text="{DynamicResource Str.Transactions.NewBtn}" VerticalAlignment="Center"/>
@@ -158,25 +164,43 @@
             </Grid>
         </Border>
 
-        <!-- Contextual Bulk Actions Bar (Shown when 1+ rows selected) -->
-        <Border x:Name="BulkActionsBar" Grid.Row="2" Style="{StaticResource Fintech.Card}" Padding="12,9" Margin="0,0,0,10" Visibility="Collapsed">
-            <WrapPanel VerticalAlignment="Center">
-                <Border Background="{DynamicResource Theme.SelectedSurface}" BorderBrush="{DynamicResource Theme.AccentPrimary}" BorderThickness="1" CornerRadius="6" Padding="10,5" Margin="0,2,10,2" VerticalAlignment="Center">
-                    <TextBlock x:Name="BulkSelectedCountText" Text="0 seçili" Foreground="{DynamicResource Theme.TextPrimary}" FontSize="11.5" FontWeight="Bold" Typography.NumeralAlignment="Tabular"/>
-                </Border>
-                <ComboBox x:Name="BulkCategoryCombo" Width="175" Height="34" IsEditable="True" Style="{StaticResource Fintech.ComboBox}" Margin="0,2,6,2" ToolTip="Toplu atanacak kategori adı"/>
-                <Button Content="{DynamicResource Str.Transactions.BulkAssignCategory}" Style="{StaticResource Fintech.SecondaryButton}" MinHeight="34" Height="34" Padding="12,4" FontSize="11.5" Margin="0,2,12,2" Click="BulkAssignCategory_Click"/>
-                <Grid Width="175" Height="34" Margin="0,2,6,2">
-                    <TextBox x:Name="BulkTagsBox" Style="{StaticResource Fintech.TextBox}" MinHeight="34" Height="34" FontSize="12" Padding="10,0" ToolTip="Virgül veya boşlukla ayrılmış #etiketler"/>
-                    <TextBlock Text="#etiket (örn. #tatil)" Margin="11,0" VerticalAlignment="Center" Foreground="{DynamicResource Theme.TextMuted}" FontSize="11.5" IsHitTestVisible="False">
-                        <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=BulkTagsBox}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
-                    </TextBlock>
+        <!-- Row 2: PDF Import Success Bridge Banner + Contextual Bulk Actions Bar -->
+        <StackPanel Grid.Row="2">
+            <Border x:Name="PdfImportSuccessBanner" Background="{DynamicResource Theme.IncomeSurface}" BorderBrush="{DynamicResource Theme.Income}" BorderThickness="1" CornerRadius="10" Padding="14,9" Margin="0,0,0,10" Visibility="Collapsed">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Ellipse Grid.Column="0" Width="8" Height="8" Fill="{DynamicResource Theme.Income}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <TextBlock x:Name="PdfImportBannerText" Grid.Column="1" Text="" Foreground="{DynamicResource Theme.TextPrimary}" FontSize="12.5" FontWeight="Medium" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,12,0"/>
+                    <Button x:Name="ViewMonthlySummaryButton" Grid.Column="2" Content="{DynamicResource Str.Transactions.ViewMonthlySummaryBtn}" Style="{StaticResource Fintech.SecondaryButton}" MinHeight="30" Height="30" Padding="12,3" FontSize="11.5" Margin="0,0,6,0" Click="ViewMonthlySummaryBanner_Click"/>
+                    <Button x:Name="DismissPdfImportBannerButton" Grid.Column="3" Content="×" Style="{StaticResource Fintech.IconButton}" Width="28" Height="28" MinHeight="28" FontSize="14" Click="DismissPdfImportBanner_Click" ToolTip="Kapat"/>
                 </Grid>
-                <Button Content="{DynamicResource Str.Transactions.BulkAddTags}" Style="{StaticResource Fintech.SecondaryButton}" MinHeight="34" Height="34" Padding="12,4" FontSize="11.5" Margin="0,2,12,2" Click="BulkAddTags_Click"/>
-                <Button Content="{DynamicResource Str.Transactions.BulkDelete}" Style="{StaticResource Fintech.DangerButton}" MinHeight="34" Height="34" Padding="12,4" FontSize="11.5" Margin="0,2,6,2" Click="BulkDelete_Click"/>
-                <Button Content="{DynamicResource Str.Transactions.BulkClear}" Style="{StaticResource Fintech.GhostButton}" MinHeight="34" Height="34" Padding="10,4" FontSize="11.5" Margin="0,2,0,2" Click="BulkClearSelection_Click"/>
-            </WrapPanel>
-        </Border>
+            </Border>
+
+            <!-- Contextual Bulk Actions Bar (Shown when 1+ rows selected) -->
+            <Border x:Name="BulkActionsBar" Style="{StaticResource Fintech.Card}" Padding="12,9" Margin="0,0,0,10" Visibility="Collapsed">
+                <WrapPanel VerticalAlignment="Center">
+                    <Border Background="{DynamicResource Theme.SelectedSurface}" BorderBrush="{DynamicResource Theme.AccentPrimary}" BorderThickness="1" CornerRadius="6" Padding="10,5" Margin="0,2,10,2" VerticalAlignment="Center">
+                        <TextBlock x:Name="BulkSelectedCountText" Text="0 seçili" Foreground="{DynamicResource Theme.TextPrimary}" FontSize="11.5" FontWeight="Bold" Typography.NumeralAlignment="Tabular"/>
+                    </Border>
+                    <ComboBox x:Name="BulkCategoryCombo" Width="175" Height="34" IsEditable="True" Style="{StaticResource Fintech.ComboBox}" Margin="0,2,6,2" ToolTip="Toplu atanacak kategori adı"/>
+                    <Button Content="{DynamicResource Str.Transactions.BulkAssignCategory}" Style="{StaticResource Fintech.SecondaryButton}" MinHeight="34" Height="34" Padding="12,4" FontSize="11.5" Margin="0,2,12,2" Click="BulkAssignCategory_Click"/>
+                    <Grid Width="175" Height="34" Margin="0,2,6,2">
+                        <TextBox x:Name="BulkTagsBox" Style="{StaticResource Fintech.TextBox}" MinHeight="34" Height="34" FontSize="12" Padding="10,0" ToolTip="Virgül veya boşlukla ayrılmış #etiketler"/>
+                        <TextBlock Text="#etiket (örn. #tatil)" Margin="11,0" VerticalAlignment="Center" Foreground="{DynamicResource Theme.TextMuted}" FontSize="11.5" IsHitTestVisible="False">
+                            <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=BulkTagsBox}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+                        </TextBlock>
+                    </Grid>
+                    <Button Content="{DynamicResource Str.Transactions.BulkAddTags}" Style="{StaticResource Fintech.SecondaryButton}" MinHeight="34" Height="34" Padding="12,4" FontSize="11.5" Margin="0,2,12,2" Click="BulkAddTags_Click"/>
+                    <Button Content="{DynamicResource Str.Transactions.BulkDelete}" Style="{StaticResource Fintech.DangerButton}" MinHeight="34" Height="34" Padding="12,4" FontSize="11.5" Margin="0,2,6,2" Click="BulkDelete_Click"/>
+                    <Button Content="{DynamicResource Str.Transactions.BulkClear}" Style="{StaticResource Fintech.GhostButton}" MinHeight="34" Height="34" Padding="10,4" FontSize="11.5" Margin="0,2,0,2" Click="BulkClearSelection_Click"/>
+                </WrapPanel>
+            </Border>
+        </StackPanel>
 
         <!-- Live Frameless Filtered Summary Strip -->
         <Border Grid.Row="3" BorderBrush="{DynamicResource Theme.BorderSubtle}" BorderThickness="0,0,0,1" Padding="4,4,4,10" Margin="0,0,0,2">

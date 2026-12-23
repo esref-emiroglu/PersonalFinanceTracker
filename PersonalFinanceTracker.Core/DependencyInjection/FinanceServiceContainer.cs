@@ -34,6 +34,8 @@ internal interface IFinanceServices : IServiceProvider
     GlobalSearchService GlobalSearchService { get; }
     AppUpdateService AppUpdateService { get; }
     PdfReceiptParserService PdfReceiptParserService { get; }
+    PdfBankStatementImportService PdfBankStatementImportService { get; }
+    MonthlyStatementSummaryService MonthlyStatementSummaryService { get; }
     SmartCategorySuggestionService SmartCategorySuggestionService { get; }
     LocalizationService LocalizationService { get; }
 
@@ -60,6 +62,7 @@ internal interface IFinanceServices : IServiceProvider
     FxAccountTransferStore CreateFxAccountTransferStore();
     LoanAndDebtStore CreateLoanAndDebtStore();
     AttachmentService CreateAttachmentService();
+    StatementImportMetadataStore CreateStatementImportMetadataStore();
     MarketPriceHistoryStore CreateMarketPriceHistoryStore();
     WatchlistStore CreateWatchlistStore();
     MarketDataService CreateMarketDataService();
@@ -116,6 +119,8 @@ internal sealed class FinanceServiceContainer : IFinanceServices
         AppUpdateService = appUpdateService ?? new AppUpdateService();
         PdfReceiptParserService = new PdfReceiptParserService();
         SmartCategorySuggestionService = new SmartCategorySuggestionService();
+        PdfBankStatementImportService = new PdfBankStatementImportService(SmartCategorySuggestionService);
+        MonthlyStatementSummaryService = new MonthlyStatementSummaryService();
 
         RegisterSingleton<IFinanceServices>(this);
         RegisterSingleton(Database);
@@ -147,6 +152,8 @@ internal sealed class FinanceServiceContainer : IFinanceServices
         RegisterSingleton(GlobalSearchService);
         RegisterSingleton(AppUpdateService);
         RegisterSingleton(PdfReceiptParserService);
+        RegisterSingleton(PdfBankStatementImportService);
+        RegisterSingleton(MonthlyStatementSummaryService);
         RegisterSingleton(SmartCategorySuggestionService);
         RegisterSingleton(LocalizationService);
 
@@ -173,6 +180,7 @@ internal sealed class FinanceServiceContainer : IFinanceServices
         RegisterTransient(CreateFxAccountTransferStore);
         RegisterTransient(CreateLoanAndDebtStore);
         RegisterTransient(CreateAttachmentService);
+        RegisterTransient(CreateStatementImportMetadataStore);
         RegisterTransient(CreateMarketPriceHistoryStore);
         RegisterTransient(CreateWatchlistStore);
         RegisterTransient(CreateMarketDataService);
@@ -220,6 +228,8 @@ internal sealed class FinanceServiceContainer : IFinanceServices
     public GlobalSearchService GlobalSearchService { get; }
     public AppUpdateService AppUpdateService { get; }
     public PdfReceiptParserService PdfReceiptParserService { get; }
+    public PdfBankStatementImportService PdfBankStatementImportService { get; }
+    public MonthlyStatementSummaryService MonthlyStatementSummaryService { get; }
     public SmartCategorySuggestionService SmartCategorySuggestionService { get; }
     public LocalizationService LocalizationService { get; }
 
@@ -283,6 +293,7 @@ internal sealed class FinanceServiceContainer : IFinanceServices
     public FxAccountTransferStore CreateFxAccountTransferStore() => new(Database, WorkspaceContext.WorkspaceId);
     public LoanAndDebtStore CreateLoanAndDebtStore() => new(Database, WorkspaceContext.WorkspaceId, LoanAmortizationService);
     public AttachmentService CreateAttachmentService() => new(Database, WorkspaceContext.WorkspaceId);
+    public StatementImportMetadataStore CreateStatementImportMetadataStore() => new(Database, WorkspaceContext.WorkspaceId);
     public MarketPriceHistoryStore CreateMarketPriceHistoryStore() => new(Database);
     public WatchlistStore CreateWatchlistStore() => new(Database, WorkspaceContext.WorkspaceId);
     public MarketDataService CreateMarketDataService() => new(Database, WorkspaceContext.WorkspaceId, MarketDataProvider);

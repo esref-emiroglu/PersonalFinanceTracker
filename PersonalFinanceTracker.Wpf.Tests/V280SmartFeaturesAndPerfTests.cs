@@ -100,10 +100,11 @@ public sealed class V280SmartFeaturesUnitTests
     {
         var trExpense = DefaultCategoryCatalog.GetExpenseCategories("tr-TR");
         var trIncome = DefaultCategoryCatalog.GetIncomeCategories("tr-TR");
-        Assert.Equal(13, trExpense.Count);
+        Assert.Equal(14, trExpense.Count);
         Assert.Equal(8, trIncome.Count);
         Assert.Contains("Market & Gıda", trExpense);
         Assert.Contains("Faturalar", trExpense);
+        Assert.Contains("Banka Ücretleri", trExpense);
         Assert.Contains("Maaş", trIncome);
         Assert.Contains("Burs / Harçlık", trIncome);
         Assert.Equal("Diğer", trExpense[^1]);
@@ -111,9 +112,10 @@ public sealed class V280SmartFeaturesUnitTests
 
         var enExpense = DefaultCategoryCatalog.GetExpenseCategories("en-US");
         var enIncome = DefaultCategoryCatalog.GetIncomeCategories("en-US");
-        Assert.Equal(13, enExpense.Count);
+        Assert.Equal(14, enExpense.Count);
         Assert.Equal(8, enIncome.Count);
         Assert.Contains("Groceries & Food", enExpense);
+        Assert.Contains("Bank Fees", enExpense);
         Assert.Contains("Salary", enIncome);
         Assert.Equal("Other", enExpense[^1]);
 
@@ -351,9 +353,10 @@ public sealed class V280SmartFeaturesWpfTests(WpfApplicationFixture wpf)
                     // Switch to Gider -> expense categories appear cleanly
                     expenseBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, expenseBtn));
                     var expenseItems = categoryBox.Items.Cast<object>().Select(x => x.ToString()).ToList();
-                    Assert.Equal(13, expenseItems.Count);
+                    Assert.Equal(14, expenseItems.Count);
                     Assert.Contains("Market & Gıda", expenseItems);
                     Assert.Contains("Ulaşım & Yakıt", expenseItems);
+                    Assert.Contains("Banka Ücretleri", expenseItems);
 
                     // Switch back to Gelir
                     incomeBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, incomeBtn));

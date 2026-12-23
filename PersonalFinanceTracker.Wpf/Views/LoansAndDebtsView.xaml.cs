@@ -32,12 +32,33 @@ public partial class LoansAndDebtsView : UserControl
         LoanTypeBox.SelectedIndex = 0;
         LoanFirstPayDatePicker.SelectedDate = DateTime.Today.AddMonths(1);
         DebtDueDatePicker.SelectedDate = DateTime.Today.AddDays(30);
+        PreviewKeyDown += LoansAndDebtsView_PreviewKeyDown;
         Refresh();
+    }
+
+    private void LoansAndDebtsView_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Escape && TryCloseOpenDrawer())
+            e.Handled = true;
+    }
+
+    internal bool TryCloseOpenDrawer()
+    {
+        if (CreateEntryDrawerOverlay?.Visibility == Visibility.Visible)
+        {
+            CreateEntryDrawerOverlay.Visibility = Visibility.Collapsed;
+            return true;
+        }
+        return false;
     }
 
     private void OnViewModelRecordsChanged() => RecordsChanged?.Invoke();
 
-    internal void DetachEvents() => _viewModel.RecordsChanged -= OnViewModelRecordsChanged;
+    internal void DetachEvents()
+    {
+        _viewModel.RecordsChanged -= OnViewModelRecordsChanged;
+        PreviewKeyDown -= LoansAndDebtsView_PreviewKeyDown;
+    }
 
     public void Refresh()
     {
@@ -205,6 +226,8 @@ public partial class LoansAndDebtsView : UserControl
         DebtsSection.Visibility = Visibility.Collapsed;
         LoansTabButton.Tag = "Active";
         DebtsTabButton.Tag = null;
+        UpdateLayout();
+        MotionHelper.PlayTabEntrance(LoansSection, _services.AppSecurityService.IsPrivacyModeEnabled, "loans-sub-loans");
     }
 
     private void DebtsTab_Click(object sender, RoutedEventArgs e)
@@ -213,6 +236,8 @@ public partial class LoansAndDebtsView : UserControl
         DebtsSection.Visibility = Visibility.Visible;
         LoansTabButton.Tag = null;
         DebtsTabButton.Tag = "Active";
+        UpdateLayout();
+        MotionHelper.PlayTabEntrance(DebtsSection, _services.AppSecurityService.IsPrivacyModeEnabled, "loans-sub-debts");
     }
 
     private void OpenCreateDrawer_Click(object sender, RoutedEventArgs e)

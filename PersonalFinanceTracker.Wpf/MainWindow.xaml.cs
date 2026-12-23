@@ -128,6 +128,7 @@ public partial class MainWindow : Window
         _workspaceContext.Changed += WorkspaceChanged;
         _services.AppSecurityService.PrivacyModeChanged += OnPrivacyModeChanged;
         _services.NavigationContext.TransactionsDrillDownRequested += OnTransactionsDrillDownRequested;
+        _services.NavigationContext.MonthlySummaryRequested += OnMonthlySummaryRequested;
         ThemeManager.ThemeChanged += OnThemeChanged;
         LocalizationManager.LanguageChanged += OnLanguageChanged;
 
@@ -197,6 +198,7 @@ public partial class MainWindow : Window
             _workspaceContext.Changed -= WorkspaceChanged;
             _services.AppSecurityService.PrivacyModeChanged -= OnPrivacyModeChanged;
             _services.NavigationContext.TransactionsDrillDownRequested -= OnTransactionsDrillDownRequested;
+            _services.NavigationContext.MonthlySummaryRequested -= OnMonthlySummaryRequested;
             ThemeManager.ThemeChanged -= OnThemeChanged;
             LocalizationManager.LanguageChanged -= OnLanguageChanged;
         };
@@ -471,6 +473,32 @@ public partial class MainWindow : Window
             return;
 
         var mods = System.Windows.Input.Keyboard.Modifiers;
+        if (e.Key == System.Windows.Input.Key.Escape && mods == System.Windows.Input.ModifierKeys.None)
+        {
+            if (AlertCenterPopup?.IsOpen == true)
+            {
+                AlertCenterPopup.IsOpen = false;
+                e.Handled = true;
+                return;
+            }
+            if (WorkspaceActionsPopup?.IsOpen == true)
+            {
+                WorkspaceActionsPopup.IsOpen = false;
+                e.Handled = true;
+                return;
+            }
+            if (InvestmentsPage.Visibility == Visibility.Visible && InvestmentsPage.Content is InvestmentsView iv && iv.TryCloseOpenDrawer())
+            {
+                e.Handled = true;
+                return;
+            }
+            if (LoansPage.Visibility == Visibility.Visible && LoansPage.Content is LoansAndDebtsView lv && lv.TryCloseOpenDrawer())
+            {
+                e.Handled = true;
+                return;
+            }
+        }
+
         if (e.Key == System.Windows.Input.Key.F1
             || (mods == System.Windows.Input.ModifierKeys.Control && e.Key == System.Windows.Input.Key.OemQuestion))
         {
@@ -1807,7 +1835,7 @@ public partial class MainWindow : Window
 
     private void OnPrivacyModeChanged()
     {
-        MotionHelper.StopActiveAnimations(ContentHost);
+        MotionHelper.StopActiveAnimations();
         SyncSecurityUi();
         RefreshWorkspaceData();
     }
@@ -2367,6 +2395,20 @@ public partial class MainWindow : Window
         {
             var pending = _services.NavigationContext.ConsumePendingTransactionFilter();
             tv.ApplyFilterRequest(pending ?? request);
+        }
+    }
+
+    private void OnMonthlySummaryRequested(object? sender, MonthlySummaryRequest request)
+    {
+        if (_pageHistory.Current != "reports")
+            NavigateTo("reports");
+        else
+            ShowPage("reports");
+
+        if (ReportsPage.Content is ReportsView rv)
+        {
+            var pending = _services.NavigationContext.ConsumePendingMonthlySummary() ?? request;
+            rv.SwitchToMonthlySummaryTab(pending.Year, pending.Month);
         }
     }
 

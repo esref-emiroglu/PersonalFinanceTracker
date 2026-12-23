@@ -92,10 +92,27 @@ public partial class InvestmentsView : UserControl
         TerminalProChart.TimeframeRequested += TerminalProChart_TimeframeRequested;
         ThemeManager.ThemeChanged += OnThemeOrLanguageChanged;
         LocalizationManager.LanguageChanged += OnLanguageChanged;
+        PreviewKeyDown += InvestmentsView_PreviewKeyDown;
 
         _filtersReady = true;
 
         Refresh();
+    }
+
+    private void InvestmentsView_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Escape && TryCloseOpenDrawer())
+            e.Handled = true;
+    }
+
+    internal bool TryCloseOpenDrawer()
+    {
+        if (AssetDetailDrawerOverlay?.Visibility == Visibility.Visible)
+        {
+            CloseAssetDrawer();
+            return true;
+        }
+        return false;
     }
 
     private void OnViewModelRecordsChanged() => RecordsChanged?.Invoke();
@@ -152,6 +169,7 @@ public partial class InvestmentsView : UserControl
         TerminalProChart.DetachEvents();
         ThemeManager.ThemeChanged -= OnThemeOrLanguageChanged;
         LocalizationManager.LanguageChanged -= OnLanguageChanged;
+        PreviewKeyDown -= InvestmentsView_PreviewKeyDown;
     }
 
     public void Refresh()
@@ -1205,6 +1223,8 @@ public partial class InvestmentsView : UserControl
         PortfolioTabPanel.Visibility = Visibility.Visible;
         TerminalTabPanel.Visibility = Visibility.Collapsed;
         StrategyTabPanel.Visibility = Visibility.Collapsed;
+        UpdateLayout();
+        MotionHelper.PlayTabEntrance(PortfolioTabPanel, _services.AppSecurityService.IsPrivacyModeEnabled, "investments-sub-portfolio");
     }
 
     internal void SwitchToStrategyTab()
@@ -1217,6 +1237,8 @@ public partial class InvestmentsView : UserControl
         TerminalTabPanel.Visibility = Visibility.Collapsed;
         StrategyTabPanel.Visibility = Visibility.Visible;
         RenderStrategy();
+        UpdateLayout();
+        MotionHelper.PlayTabEntrance(StrategyTabPanel, _services.AppSecurityService.IsPrivacyModeEnabled, "investments-sub-strategy");
     }
 
     internal void SwitchToTerminalTab(string? selectSymbol = null)
@@ -1231,6 +1253,8 @@ public partial class InvestmentsView : UserControl
         RenderTerminalSidebar(selectSymbol);
         RenderMarketPulseFromCache();
         RenderMarketRadar();
+        UpdateLayout();
+        MotionHelper.PlayTabEntrance(TerminalTabPanel, _services.AppSecurityService.IsPrivacyModeEnabled, "investments-sub-terminal");
         _ = LoadAndBindTerminalChartAsync();
 
         if (!_database.IsTestDatabase)

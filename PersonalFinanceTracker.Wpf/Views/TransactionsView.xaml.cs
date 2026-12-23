@@ -15,6 +15,8 @@ public partial class TransactionsView : UserControl
     private readonly FinanceDatabase _database;
     private readonly DispatcherTimer _searchDebounceTimer;
     private bool _suppressFilterEvents;
+    private int _lastPdfImportYear = DateTime.Today.Year;
+    private int _lastPdfImportMonth = DateTime.Today.Month;
     public event Action? RecordsChanged;
 
     public TransactionsView() : this(FinanceServiceContainer.CreateDefault()) { }
@@ -282,6 +284,59 @@ public partial class TransactionsView : UserControl
         _viewModel.ToDate = ToDate.SelectedDate?.Date;
         SyncFromViewModel();
     }
+
+    private void ImportPdfStatement_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var dialog = new PdfStatementImportWindow(_services)
+            {
+                Owner = Window.GetWindow(this)
+            };
+            if (dialog.ShowDialog() != true) return;
+            _services.DataVersion.MarkDirty("pdf-statement-import");
+            LoadRecords();
+            RecordsChanged?.Invoke();
+            if (dialog.ImportedCount > 0)
+            {
+                ShowPdfImportBanner(
+                    dialog.ImportedCount,
+                    dialog.ImportedPeriodYear ?? DateTime.Today.Year,
+                    dialog.ImportedPeriodMonth ?? DateTime.Today.Month);
+            }
+        }
+        catch (Exception ex)
+        {
+            ThemedMessageDialog.Show(Window.GetWindow(this), $"PDF ekstre içe aktarma penceresi açılamadı.\n\n{ex.Message}",
+                "PDF Ekstre İçe Aktar", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    internal void ShowPdfImportBanner(int importedCount, int year, int month)
+    {
+        if (importedCount <= 0 || month is < 1 or > 12) return;
+        _lastPdfImportYear = year;
+        _lastPdfImportMonth = month;
+
+        var culture = LocalizationManager.CurrentLanguageCode.StartsWith("en", StringComparison.OrdinalIgnoreCase)
+            ? System.Globalization.CultureInfo.GetCultureInfo("en-US")
+            : System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+        var periodLabel = new DateTime(year, month, 1).ToString("MMMM yyyy", culture);
+        var format = LocalizationManager.GetString(
+            "Str.Transactions.PdfImportBannerFormat",
+            "{0} işlem PDF hesap özetinden içe aktarıldı ({1}).");
+        PdfImportBannerText.Text = string.Format(culture, format, importedCount, periodLabel);
+        PdfImportSuccessBanner.Visibility = Visibility.Visible;
+    }
+
+    private void ViewMonthlySummaryBanner_Click(object sender, RoutedEventArgs e)
+    {
+        PdfImportSuccessBanner.Visibility = Visibility.Collapsed;
+        _services.NavigationContext.RequestMonthlySummary(_lastPdfImportYear, _lastPdfImportMonth);
+    }
+
+    private void DismissPdfImportBanner_Click(object sender, RoutedEventArgs e)
+        => PdfImportSuccessBanner.Visibility = Visibility.Collapsed;
 
     private void ImportCsv_Click(object sender, RoutedEventArgs e)
     {
